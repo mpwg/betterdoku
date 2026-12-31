@@ -186,13 +186,27 @@ test("A to B retries a bad download and a blocked save, then reloads each window
 // Host a second offline game at a deliberately similar path on the same origin.
 async function sharedOrigin({ cwd, url }: Preview) {
   const entry = join(cwd, "neighbor.ts");
+  const game = join(cwd, "counter.ts");
+  await writeFile(
+    game,
+    `
+const button = document.querySelector("button")!;
+const key = "betterdoku2:score";
+let score = Number(localStorage.getItem(key));
+button.textContent = "Score " + score;
+button.onclick = () => {
+  localStorage.setItem(key, String(++score));
+  button.textContent = "Score " + score;
+};
+`,
+  );
   await writeFile(
     entry,
     `
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const cacheName = "betterdoku2:assets";
 worker.addEventListener("install", event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.add("./")));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(["./", "./counter.js"])));
 });
 worker.addEventListener("fetch", event => {
   event.respondWith(caches.match(event.request,{cacheName}).then(hit => hit ?? Response.error()));
@@ -200,16 +214,22 @@ worker.addEventListener("fetch", event => {
 `,
   );
   const script = execFileSync("bun", ["build", entry, "--target=browser"]);
+  const counter = execFileSync("bun", ["build", game, "--target=browser"]);
   const server = createServer((request, response) => {
-    if (request.url === "/betterdoku2/sw.js") {
+    if (
+      request.url === "/betterdoku2/sw.js" ||
+      request.url === "/betterdoku2/counter.js"
+    ) {
       response.writeHead(200, { "Content-Type": "text/javascript" });
-      response.end(script);
+      response.end(request.url.endsWith("sw.js") ? script : counter);
     } else if (request.url === "/betterdoku2/") {
       response.writeHead(200, {
         "Content-Type": "text/html",
         "Cache-Control": "no-store",
       });
-      response.end("<title>Neighbor</title><button>Play</button>");
+      response.end(
+        '<title>Neighbor</title><button></button><script src="./counter.js"></script>',
+      );
     } else if (request.url?.startsWith("/betterdoku/")) {
       get(new URL(request.url, url), (upstream) => {
         response.writeHead(upstream.statusCode!, upstream.headers);
@@ -242,8 +262,9 @@ test("an adjacent game retains its own offline shell and progress when BetterDok
     await neighbor.evaluate(async () => {
       await navigator.serviceWorker.register("./sw.js");
       await navigator.serviceWorker.ready;
-      localStorage.setItem("betterdoku2:score", "27");
     });
+    await neighbor.getByRole("button").click();
+    await expect(neighbor.getByRole("button")).toHaveText("Score 1");
     await page.goto(origin + "/betterdoku/?from=shelf");
     await expect(page.locator("output")).toHaveText("ready");
     await preview.build("1.1.0");
@@ -257,7 +278,71 @@ test("an adjacent game retains its own offline shell and progress when BetterDok
   }
   await neighbor.reload();
   await expect(neighbor).toHaveTitle("Neighbor");
-  expect(
-    await neighbor.evaluate(() => localStorage.getItem("betterdoku2:score")),
-  ).toBe("27");
+  await expect(neighbor.getByRole("button")).toHaveText("Score 1");
+  await neighbor.getByRole("button").click();
+  await expect(neighbor.getByRole("button")).toHaveText("Score 2");
+});
+
+test("an offline Sudoku note, spent quarter-heart and preferences survive the release change", async ({
+  preview,
+  context,
+  page,
+}) => {
+  await preview.build("1.0.0");
+  await page.goto(preview.url + "?from=shelf");
+  await expect(page.locator("footer")).toContainText("1.0.0");
+  await expect(page.locator('[data-offline="ready"]')).toHaveCount(1);
+  await context.setOffline(true);
+  const action = (key: string) =>
+    page
+      .locator('[data-action="' + key + '"]')
+      .first()
+      .click();
+  await action("menu");
+  await action("arcade");
+  await action("start-0");
+  const index = await page
+    .locator("[data-cell]:empty")
+    .first()
+    .getAttribute("data-cell");
+  const cell = page.locator('[data-cell="' + index + '"]');
+  await action("note");
+  await cell.click();
+  const digit = page.locator("[data-key]:enabled").first();
+  const note = await digit.getAttribute("data-key");
+  await digit.click();
+  await expect(cell).toHaveText(note!);
+  await action("hint");
+  await expect(page.locator(".hearts")).toHaveAttribute(
+    "aria-label",
+    / 2\.75$/,
+  );
+  await action("settings");
+  await page.locator("#lang").selectOption("en");
+  await page.locator("#layout").selectOption("block");
+  await page.locator("#sound").uncheck();
+  await action("close");
+  await expect(page.locator('[data-save="saved"]')).toHaveCount(1);
+
+  const release = await preview.build("1.1.0");
+  await context.setOffline(false);
+  await expect(page.locator("footer")).toContainText("1.1.0", {
+    timeout: 15000,
+  });
+  await expect(
+    page.locator("footer a[href$='/commit/" + release.revision + "']"),
+  ).toHaveCount(1);
+  await expect(page.locator('[data-offline="ready"]')).toHaveCount(1);
+  await expect(cell).toHaveText(note!);
+  await expect(page.locator(".hearts")).toHaveAttribute(
+    "aria-label",
+    / 2\.75$/,
+  );
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await action("settings");
+  await expect(page.locator("#layout")).toHaveValue("block");
+  await expect(page.locator("#sound")).not.toBeChecked();
+  await expect(
+    page.locator("dialog a[href$='/tree/" + release.revision + "']"),
+  ).toHaveCount(1);
 });
