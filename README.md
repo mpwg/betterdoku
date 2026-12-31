@@ -23,6 +23,7 @@ Open [the local game](http://127.0.0.1:4173/betterdoku/). For a different port, 
 - Each of the five difficulty levels has a classic, assisted and arcade daily puzzle. A daily belongs to its original local date even after midnight. Only the first win in each mode on that date extends its streak.
 - Arcade and Endless start with three hearts. A mistake costs one heart. A new hint costs one quarter. Zero breaks the Arcade streak or ends the Endless run. An Endless win restores a quarter heart.
 - Practice covers 31 techniques. A success without help grants three credits. In play, a won puzzle grants one per listed technique except those used for hints. Recovery forfeits that round's technique credits. Three credits mark a technique learned.
+- The score factor starts at 1. Each deduction in the puzzle's rated solution adds its [technique weight](crates/game/src/score.rs), including repeats. The factor rounds to one decimal place. A positive score is multiplied by it and a negative score is divided by it. The difficulty label adds no bonus.
 - Enter custom clues in the grid or paste 81 digits, using zeros or dots for blanks. The export action copies just the givens.
 
 ## Source and verification
@@ -43,9 +44,9 @@ On Linux, use `bunx playwright install --with-deps chromium webkit` to install b
 | [web](web) | TypeScript browser code, PWA, worker, responsive CSS, puzzle catalogue and fonts |
 | [scripts](scripts) | Bun build, local preview, SPDX check and dependency notices |
 
-Run `bun run puzzles` to regenerate the checked-in catalogue from deterministic seeds. Catalogue format v1 uses the 81-digit string as the puzzle ID, the first fully successful level and distinct technique IDs in solver order v1. The application version and content hash identify the catalogue build. There are 64 puzzles per level, 320 total. The worker searches up to 192 additional seeds per refill, pausing when the page is hidden. Digit renaming preserves a valid deduction path and allows familiar structures to recur. Classic daily disables smart keys, focus, completion indicators, automatic notes and automatic block completion.
+Run `bun run puzzles` to regenerate the checked-in catalogue from deterministic seeds. Catalogue format v2 uses the 81-digit string as the puzzle ID, the first fully successful level and one technique ID per deduction in solution order. The application version and content hash identify the catalogue build. There are 64 puzzles per level, 320 total. The worker searches up to 192 additional seeds per refill, pausing when the page is hidden. Digit renaming preserves a valid deduction path and allows familiar structures to recur. Classic daily disables smart keys, focus, completion indicators, automatic notes and automatic block completion.
 
-The browser stores a schema-1 profile in IndexedDB. A single transaction commits the round, its undo history, completed dates and statistics with a checked revision. A stale tab must load the newer state. Unknown schemas and corrupt data are left intact. The UI uses teal for actions and entered digits, pale mint for peers and amber for the selected square. Circled and crossed notes remain distinguishable without color.
+The browser stores a schema-2 profile in IndexedDB. Upgrading a schema-0 or schema-1 profile rebuilds solution paths from the saved givens and updates saved round scores. Previous Endless round totals, statistics, daily streaks and learning credits are preserved. A single transaction commits the round, its undo history, completed dates and statistics with a checked revision. A stale tab must load the newer state. Unknown schemas and corrupt data are left intact. The UI uses teal for actions and entered digits, pale mint for peers and amber for the selected square. Circled and crossed notes remain distinguishable without color.
 
 ## Release and licenses
 

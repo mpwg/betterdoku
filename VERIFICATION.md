@@ -24,9 +24,16 @@ The Playwright run on an Apple M4 Pro at revision `106fba6212a9` recorded the va
 
 The start timer runs from navigation in a new offline page until Note mode is active. The browser context was reused and its service worker could still be warm. Each move measurement runs from a trusted click through two animation frames with the expected visible text. The Chromium main JavaScript heap after forced garbage collection went from 2,609,788 bytes to 2,830,416 bytes across ten new games. WebKit exposed no comparable measure. This sample excludes physical touch latency and display scanout.
 
+## Scoring checks
+
+Count deductions by technique ID on the rated solution path. An elimination affecting several candidates is one deduction. Multiply each count by its weight in single precision, sum the products in double precision, convert the sum to single precision and add 1 in single precision. Round to one decimal place in double precision and store the result in single precision. An unrated puzzle has a factor of 1.
+
+Multiply nonnegative base points by the factor and divide negative base points by it, both in single precision. Round the result to a whole point. Both rounding operations choose the even neighbor on exact ties. For example, two X-Wings add twice 0.225. The intermediate value is slightly above 1.45, so the factor is 1.5. This turns 995 points into 1,492 and −1,000 into −667.
+
+The [game tests](crates/game/tests/play.rs) cover all 31 weights, repeated steps, decimal boundaries, penalties, time intervals, heart bonuses and final rounding. The [storage tests](test/storage.test.ts) cover upgrades and preservation of historical credit.
+
 ## Decisions and limits
 
 - Grading uses the first toolbox that completes the puzzle in the documented technique order. Renaming digits preserves the source deduction path. A fresh tie-breaking search can choose another path.
-- BetterDoku's provisional score factor is 1 plus 0.25 per zero-based difficulty level and 0.05 per distinct listed technique above singles, rounded to one decimal with ties to even. Positive bases are multiplied and negative bases divided. Score tests cover penalties, time intervals, heart bonuses and rounding.
 - Heart modes charge a quarter heart on the first display of a new hint. A repeated explanation stays free. At zero hearts Arcade permits finishing, while Endless ends immediately. Daily credit follows the local date of the assigned puzzle.
 - Physical iOS and Android devices, a browser process restarted entirely offline, installed home-screen behavior, actual device storage exhaustion, and a live public release still need separate verification. The local CI workflow has not run on a hosted runner. Before public distribution, publish the corresponding source at the revision linked in the build and check those URLs.
