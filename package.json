@@ -1,0 +1,28 @@
+{
+  "name": "betterdoku",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "scripts": {
+    "build": "cargo build --locked --release --target wasm32-unknown-unknown -p betterdoku-wasm && bun scripts/build.ts",
+    "serve": "bun scripts/serve.ts",
+    "dev": "bun run build && bun run serve",
+    "puzzles": "cargo run --locked --release -p generator --bin pack -- web/puzzles.json",
+    "typecheck": "tsc --noEmit",
+    "test": "cargo test --locked --workspace && bun test ./test ./scripts",
+    "e2e": "playwright test",
+    "spdx": "bun scripts/check-spdx.ts",
+    "lint": "cargo fmt --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo clippy --locked --workspace --lib --target wasm32-unknown-unknown -- -D warnings",
+    "check": "bun run lint && bun run typecheck && bun run spdx && bun run test && bun run build && bun run e2e"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "6.0.2",
+    "@playwright/test": "1.66.1",
+    "@types/bun": "1.5.0",
+    "fake-indexeddb": "6.2.9",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  }
+}
