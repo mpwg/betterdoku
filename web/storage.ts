@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Game, Mode, Puzzle } from "./core.ts";
+import type { Core, Game, Mode, Puzzle } from "./core.ts";
+const schema = 2;
 export const dailyModes = ["classic", "assisted", "arcade"] as const;
 export type Daily = (typeof dailyModes)[number];
 export type Lang = "de" | "en";
@@ -27,7 +28,7 @@ export function initial(languages: readonly string[] = []) {
       .map((l) => l.toLowerCase().split("-")[0])
       .find((s) => s === "de" || s === "en") ?? "en";
   return {
-    schema: 1,
+    schema,
     revision: 0,
     active: "",
     settings: {
@@ -143,8 +144,10 @@ export function finish(p: Profile, g: Game, earned: number[]) {
   }
 }
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0;
+const isGrid = (grid: string) =>
+  typeof grid === "string" && /^[0-9]{81}$/.test(grid);
 const isPuzzle = (p: Puzzle) =>
-  /^[0-9]{81}$/.test(p.puzzle) &&
+  isGrid(p.puzzle) &&
   count(p.level) &&
   p.level <= 4 &&
   Array.isArray(p.techniques) &&
@@ -182,14 +185,83 @@ function isSession(
       : s.day === undefined && /^[0-9a-f-]{36}$/.test(id))
   );
 }
-export function restore(raw: unknown, valid: (g: Game) => boolean): Profile {
+type Migration = Pick<Core, "regrade" | "rate"> & Partial<Pick<Core, "open">>;
+
+function rename<T>(records: Record<string, T>, from: string, to: string) {
+  if (from === to || !Object.hasOwn(records, from)) return;
+  if (Object.hasOwn(records, to)) throw Error("corrupt");
+  records[to] = records[from];
+  delete records[from];
+}
+
+function migrate(p: Profile, core: Migration) {
+  if (p.schema === 0) p.settings = { ...initial().settings, ...p.settings };
+
+  // The third daily mode also names the free assisted game. Its former
+  // identifier is shared across calendar slots, sessions and statistics.
+  const keys = Object.keys(p.days).filter(
+    (k) => k !== "classic" && k !== "arcade",
+  );
+  const previous = keys[0];
+  if (
+    keys.length !== 1 ||
+    !/^[a-z][a-z0-9]{0,30}$/.test(previous) ||
+    ["custom", "eternal", "constructor", "prototype"].includes(previous) ||
+    !Object.hasOwn(p.sessions, p.active)
+  )
+    throw Error("corrupt");
+  rename(p.days, previous, "assisted");
+  for (let level = 0; level < 5; level++) {
+    rename(p.stats, previous + level, "assisted" + level);
+    for (const slots of Object.values(p.calendar)) {
+      rename(slots, previous + level, "assisted" + level);
+    }
+  }
+  for (const [id, session] of Object.entries(p.sessions)) {
+    const game = session.game;
+    if (!isPuzzle(game)) throw Error("corrupt");
+    if (game.mode === previous) {
+      if (game.daily) {
+        if (id !== session.day + "-" + previous + game.level)
+          throw Error("corrupt");
+        const key = dailyKey("assisted", game.level, session.day!);
+        rename(p.sessions, id, key);
+        if (p.active === id) p.active = key;
+      }
+      game.mode = "assisted";
+    }
+    // Keep credited rounds, previous run totals and historical records intact.
+    const updated = core.regrade(game);
+    game.techniques = updated.techniques;
+    game.score = updated.score;
+  }
+  function rerate(puzzle: Puzzle) {
+    if (!isPuzzle(puzzle)) throw Error("corrupt");
+    const rated = core.rate(puzzle.puzzle);
+    // A relabeled assignment can remain unique even if no path is found.
+    if (!rated && core.open && "error" in core.open(puzzle, "classic", false))
+      throw Error("corrupt");
+    puzzle.techniques = rated?.techniques ?? [];
+  }
+  for (const puzzle of p.stock) rerate(puzzle);
+  for (const slots of Object.values(p.calendar)) {
+    for (const puzzle of Object.values(slots)) rerate(puzzle);
+  }
+  p.schema = schema;
+}
+
+export function restore(
+  raw: unknown,
+  valid: (g: Game) => boolean,
+  core?: Migration,
+): Profile {
   const p = structuredClone(raw) as Profile;
-  if (p.schema === 0) {
-    p.settings = { ...initial().settings, ...p.settings };
-    p.schema = 1;
+  if (p.schema === 0 || p.schema === 1) {
+    if (!core) throw Error("corrupt");
+    migrate(p, core);
   }
   if (
-    p.schema !== 1 ||
+    p.schema !== schema ||
     !count(p.revision) ||
     !count(p.arcade) ||
     !Number.isFinite(p.settings.volume) ||
@@ -205,16 +277,24 @@ export function restore(raw: unknown, valid: (g: Game) => boolean): Profile {
     p.learned.length !== 31 ||
     !p.learned.every(count) ||
     !Object.hasOwn(p.sessions, p.active) ||
-    !Object.values(p.stats).every(isStats) ||
+    !Object.entries(p.stats).every(
+      ([key, stats]) =>
+        /^(classic|assisted|arcade|eternal|custom)[0-4]$/.test(key) &&
+        isStats(stats),
+    ) ||
     !Object.entries(p.sessions).every(([id, s]) =>
       isSession(id, s, p, valid),
     ) ||
     !Array.isArray(p.stock) ||
     !p.stock.every(isPuzzle) ||
     !Array.isArray(p.recent) ||
+    !p.recent.every(isGrid) ||
     !p.calendar ||
-    !Object.values(p.calendar).every(
-      (slots) =>
+    Object.getPrototypeOf(p.calendar) !== Object.prototype ||
+    !Object.entries(p.calendar).every(
+      ([day, slots]) =>
+        Number.isSafeInteger(Number(day)) &&
+        String(Number(day)) === day &&
         Object.keys(slots).length === 15 &&
         dailyModes.every((mode) =>
           [0, 1, 2, 3, 4].every(
@@ -222,6 +302,7 @@ export function restore(raw: unknown, valid: (g: Game) => boolean): Profile {
           ),
         ),
     ) ||
+    Object.keys(p.days).length !== dailyModes.length ||
     dailyModes.some(
       (m) =>
         !Array.isArray(p.days[m]) || !p.days[m].every(Number.isSafeInteger),
@@ -247,7 +328,7 @@ export class Database {
       request.onblocked = () => reject(Error("blocked"));
     });
   }
-  async read(valid: (g: Game) => boolean) {
+  async read(valid: (g: Game) => boolean, core?: Migration) {
     const raw = await new Promise<unknown>((resolve, reject) => {
       const req = this.db
         .transaction("profiles")
@@ -256,7 +337,7 @@ export class Database {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-    return raw === undefined ? undefined : restore(raw, valid);
+    return raw === undefined ? undefined : restore(raw, valid, core);
   }
   write(p: Profile) {
     const snapshot = structuredClone(p);

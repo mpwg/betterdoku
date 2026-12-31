@@ -31,7 +31,7 @@ fn classification_tracks_actual_techniques_and_rejects_bad_inputs() {
             .unwrap();
     let result = rate(&grid).expect("entirely solvable by singles");
     assert_eq!(result.level, 0);
-    assert_eq!(result.techniques, vec![0]);
+    assert_eq!(result.techniques, vec![0; 51]);
     assert!(rate(&[0; 81]).is_none());
     assert!(rate(&[7; 81]).is_none());
     assert!(rate(&solver::solve(&grid).unwrap()).is_none());

@@ -406,7 +406,7 @@ export function views(p: Profile) {
       (g.status === "won" && g.techniques.length
         ? group(
             t("progress"),
-            g.techniques
+            [...new Set(g.techniques)]
               .map(
                 (id) =>
                   "<label>" +

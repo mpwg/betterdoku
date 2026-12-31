@@ -27,3 +27,17 @@ test("Wasm agrees with native generation, applies moves, detects errors and vali
   });
   expect(core.exercise(0).step.tech).toBe(0);
 });
+
+test("rebuild scoring metadata in old saves from the original givens", async () => {
+  const core = await init(
+    await Bun.file(
+      "target/wasm32-unknown-unknown/release/betterdoku_wasm.wasm",
+    ).arrayBuffer(),
+  );
+  const start = core.open(pack[0], "assisted", false);
+  if ("error" in start) throw Error(start.error);
+  expect(core.rate(pack[0].puzzle)?.techniques).toHaveLength(43);
+  expect(core.regrade({ ...start.game, score: 57, techniques: [0] })).toEqual(
+    start.game,
+  );
+});

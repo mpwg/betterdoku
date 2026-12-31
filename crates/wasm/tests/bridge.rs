@@ -44,3 +44,26 @@ fn rejects_broken_saves_and_exposes_a_teaching_example() {
     assert_eq!(result["step"]["tech"], 0);
     assert_eq!(result["masks"].as_array().unwrap().len(), 81);
 }
+
+#[test]
+fn restores_missing_technique_multiplicities_and_recalculates_a_saved_score() {
+    let rating = execute(json!({"op":"rate","puzzle":DEMO}));
+    assert_eq!(rating["techniques"], json!(vec![0; 51]));
+    let game = execute(json!({"op":"open","mode":"custom","puzzle":DEMO}))["game"].take();
+    let mut saved = execute(
+        json!({"op":"apply","game":game,"action":{"type":"set","cells":[40],"digit":5}}),
+    )["game"]
+        .take();
+    saved["techniques"] = json!([0]);
+    saved["score"] = json!(1300);
+    let fixed = execute(json!({"op":"regrade","game":saved}));
+    assert_eq!(fixed["score"], 1000);
+    assert_eq!(fixed["techniques"], rating["techniques"]);
+    assert_eq!(fixed["grid"], saved["grid"]);
+    assert_eq!(fixed["history"], saved["history"]);
+    saved["notes"] = json!([]);
+    assert_eq!(
+        execute(json!({"op":"regrade","game":saved}))["error"],
+        "invalid"
+    );
+}

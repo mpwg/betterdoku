@@ -418,10 +418,17 @@ fn only_a_won_eternal_round_advances_and_carries_hearts_and_score_once() {
 }
 
 #[test]
-fn same_level_can_have_different_factors_while_duplicate_techniques_add_no_weight() {
-    for (techniques, points, penalty) in
-        [(vec![0, 1], 1500, -667), (vec![0, 1, 2, 3, 3], 1600, -625)]
-    {
+fn each_deduction_counts_towards_score_but_level_is_not_a_bonus() {
+    for (techniques, points, penalty) in [
+        (vec![0, 1], 1000, -1000),
+        (vec![0, 1, 2, 3, 3], 1300, -769),
+        (vec![1, 1, 1], 1100, -909),
+        (vec![9, 9], 1500, -667),
+        (vec![30], 1500, -667),
+        (vec![2, 7, 25], 1800, -556),
+        (vec![2, 14, 25], 2000, -500),
+        (vec![2, 2, 2, 7, 14], 1900, -526),
+    ] {
         let mut game = start("classic", &[0, 1]);
         game.level = 2;
         game.techniques = techniques;
@@ -429,6 +436,42 @@ fn same_level_can_have_different_factors_while_duplicate_techniques_add_no_weigh
         assert_eq!(game.score, penalty);
         set(&mut game, 0, 1);
         set(&mut game, 1, 2);
+        assert_eq!(game.score, points);
+    }
+}
+
+#[test]
+fn all_techniques_have_individually_weighted_counts() {
+    // Forty uses separate even the 0.025 increments after one-decimal rounding.
+    let scores = [
+        1000, 1800, 5000, 5000, 5000, 9000, 9000, 10000, 9000, 10000, 13000, 13000, 13000, 13000,
+        14000, 14000, 17000, 17000, 18000, 18000, 18000, 18000, 21000, 17000, 15000, 22000, 21000,
+        21000, 12000, 20000, 23000,
+    ];
+    for (tech, score) in scores.into_iter().enumerate() {
+        let mut game = start("classic", &[0]);
+        game.techniques = vec![tech as u8; 40];
+        set(&mut game, 0, 1);
+        assert_eq!(game.score, score, "technique {tech}");
+        assert_eq!(game.earned(), [tech as u8]);
+    }
+}
+
+#[test]
+fn final_score_rounds_the_single_precision_result_to_even() {
+    for (techniques, entry, with_hint, points) in [
+        (vec![9, 9], 995, false, 1492),
+        (vec![9, 9], 997, false, 1496),
+        (vec![10], 775, false, 1007),
+        (vec![5], 7, true, -827),
+    ] {
+        let mut game = start("classic", &[0]);
+        game.techniques = techniques;
+        game.seconds = (1000 - entry) * 6;
+        if with_hint {
+            game.apply(Action::Hint { tech: 0 });
+        }
+        set(&mut game, 0, 1);
         assert_eq!(game.score, points);
     }
 }

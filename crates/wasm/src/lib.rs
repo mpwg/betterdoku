@@ -9,6 +9,12 @@ use std::cell::RefCell;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
 enum Request {
+    Rate {
+        puzzle: String,
+    },
+    Regrade {
+        game: Game,
+    },
     Open {
         puzzle: String,
         mode: String,
@@ -46,6 +52,20 @@ pub fn execute(input: Value) -> Value {
         return json!({"error":"invalid"});
     };
     match req {
+        Request::Rate { puzzle } => json!(parse(&puzzle).and_then(|grid| rate(&grid))),
+        Request::Regrade { mut game } => {
+            let Some(grid) = parse(&game.puzzle) else {
+                return json!({"error":"invalid"});
+            };
+            if game.techniques.iter().any(|&id| id > 30) || count_solutions(&grid) != 1 {
+                return json!({"error":"invalid"});
+            }
+            game.regrade(rate(&grid).map(|p| p.techniques).unwrap_or_default());
+            if !game.valid() {
+                return json!({"error":"invalid"});
+            }
+            json!(game)
+        }
         Request::Open {
             puzzle,
             mode,

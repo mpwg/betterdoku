@@ -2,10 +2,7 @@
 
 //! Deterministic Sudoku rules shared by native and WebAssembly clients.
 //!
-//! The provisional puzzle multiplier is 1 + 0.25 per level above beginner
-//! plus 0.05 per distinct technique other than naked and hidden singles.
-//! We round the multiplier to one decimal
-//! before applying it, choosing the even neighbor on ties.
+//! [Game::multiplier] uses the puzzle's rated solution path.
 
 mod board;
 mod score;
@@ -84,6 +81,7 @@ pub struct Game {
     pub mode: String,
     pub level: u8,
     pub daily: bool,
+    /// All deductions on the rated path, including repeated techniques.
     pub techniques: Vec<u8>,
     pub grid: String,
     pub status: String,

@@ -90,7 +90,7 @@ async function start() {
   let storageError: Key | undefined;
   try {
     db = await Database.open();
-    profile = await db.read(core.valid);
+    profile = await db.read(core.valid, core);
   } catch {
     storageError = db ? "corrupt" : "failed";
     db = undefined;

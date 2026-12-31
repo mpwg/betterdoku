@@ -77,6 +77,12 @@ export async function init(binary?: ArrayBuffer) {
     );
   }
   return {
+    rate: (puzzle: string) => send<Puzzle | null>({ op: "rate", puzzle }),
+    regrade(game: Game) {
+      const data = send<Game | { error: string }>({ op: "regrade", game });
+      if ("error" in data) throw new Error(data.error);
+      return data;
+    },
     open: (puzzle: Puzzle | { puzzle: string }, mode: Mode, daily: boolean) =>
       send<Snapshot | { error: string }>({
         ...puzzle,

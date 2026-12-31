@@ -73,6 +73,7 @@ pub fn carve(seed: u32, level: u8) -> Grid {
 pub struct Puzzle {
     pub puzzle: String,
     pub level: u8,
+    /// One technique ID per deduction in solution order, including repeats.
     pub techniques: Vec<u8>,
 }
 /// Rate by the weakest toolbox that can finish a human-readable path.
@@ -94,9 +95,7 @@ pub fn rate(givens: &Grid) -> Option<Puzzle> {
             level += 1;
             continue;
         };
-        if !techniques.contains(&step.tech) {
-            techniques.push(step.tech);
-        }
+        techniques.push(step.tech);
         let mut changed = false;
         if let Some((cell, digit)) = step.place {
             if digit != solution[cell] || grid[cell] != 0 {

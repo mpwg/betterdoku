@@ -2,17 +2,11 @@
 
 use super::Game;
 
-// Exact nearest-integer rounding keeps a half point reproducible across
-// platforms, including for negative penalties.
-fn rounded(numerator: i64, denominator: i64) -> i64 {
-    let q = numerator / denominator;
-    let twice_remainder = (numerator % denominator).abs() * 2;
-    if twice_remainder > denominator || (twice_remainder == denominator && q % 2 != 0) {
-        q + numerator.signum()
-    } else {
-        q
-    }
-}
+// Indexed by technique ID. Variants spanning multiple boxes have their own IDs.
+const WEIGHTS: [f32; 31] = [
+    0.0, 0.02, 0.1, 0.1, 0.1, 0.2, 0.2, 0.225, 0.2, 0.225, 0.3, 0.3, 0.3, 0.3, 0.325, 0.325, 0.4,
+    0.4, 0.425, 0.425, 0.425, 0.425, 0.5, 0.4, 0.35, 0.525, 0.5, 0.5, 0.275, 0.475, 0.55,
+];
 
 impl Game {
     pub(super) fn entry_value(&self) -> u16 {
@@ -20,11 +14,29 @@ impl Game {
         1000u32.saturating_sub(self.seconds / interval) as u16
     }
 
-    fn factor_tenths(&self) -> i64 {
-        let advanced = (2..=30)
-            .filter(|tech| self.techniques.contains(tech))
-            .count() as i64;
-        rounded(20 + 5 * i64::from(self.level) + advanced, 2)
+    /// Rebuild the score of a restored round using its complete solution path.
+    pub fn regrade(&mut self, techniques: Vec<u8>) {
+        self.techniques = techniques;
+        self.score = self.total();
+    }
+
+    /// Compute the puzzle's factor independently of the player's moves.
+    pub fn multiplier(&self) -> f32 {
+        let mut counts = [0u32; WEIGHTS.len()];
+        for &id in &self.techniques {
+            if let Some(count) = counts.get_mut(usize::from(id)) {
+                *count += 1;
+            }
+        }
+        // The products and the addition of 1 use single precision. Widen only
+        // for summation and decimal rounding, since this affects half steps.
+        let sum: f64 = WEIGHTS
+            .into_iter()
+            .zip(counts)
+            .map(|(weight, count)| f64::from(weight * count as f32))
+            .sum();
+        let factor = f64::from(1.0_f32 + sum as f32);
+        ((factor * 10.0).round_ties_even() / 10.0) as f32
     }
 
     pub(super) fn total(&self) -> i32 {
@@ -39,24 +51,12 @@ impl Game {
         if self.status == "won" && self.mode == "arcade" {
             base += i64::from(self.hearts / 4) * bonus;
         }
-        let factor = self.factor_tenths();
+        let factor = self.multiplier();
         let weighted = if base < 0 {
-            rounded(base * 10, factor)
+            base as f32 / factor
         } else {
-            rounded(base * factor, 10)
+            base as f32 * factor
         };
-        weighted.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exact_halves_choose_even_for_positive_and_negative_totals() {
-        for (n, want) in [(25, 2), (35, 4), (36, 4), (-25, -2), (-35, -4), (-36, -4)] {
-            assert_eq!(rounded(n, 10), want, "{n}/10");
-        }
+        weighted.round_ties_even() as i32
     }
 }
