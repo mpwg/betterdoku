@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[package]
+name = "game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Deterministic Sudoku gameplay and scoring for BetterDoku"
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
