@@ -66,3 +66,45 @@ test("pencil, undo and translated offline resume", async ({
   await page.locator('dialog [data-action="daily"]').click();
   await expect(page.locator("[data-daily]")).toHaveCount(15);
 });
+
+test("credits and unchanged upstream license remain available offline", async ({
+  page,
+  context,
+}) => {
+  await expect(page.locator('[data-offline="ready"]')).toHaveCount(1);
+  await context.setOffline(true);
+  await action(page, "settings");
+  await page
+    .getByRole("button", { name: "Kermalis (Zlib)" })
+    .click({ timeout: 1800 });
+  await expect(page.locator("dialog pre")).toContainText(
+    "The zlib/libpng License",
+  );
+  await expect(page.locator("dialog pre")).toContainText("Kermalis");
+});
+test("hint content is reachable without scrolling on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await action(page, "hint");
+  await expect(page.locator(".further")).toBeInViewport({ timeout: 1000 });
+});
+test("a stale window cannot double-credit a win", async ({ page, context }) => {
+  await action(page, "menu");
+  await action(page, "custom");
+  await page.locator("textarea").fill(example);
+  await action(page, "import");
+  await expect(page.locator('[data-save="saved"]')).toHaveCount(1);
+  const older = await context.newPage();
+  await older.goto("./");
+  await expect(older.getByRole("gridcell")).toHaveCount(81);
+  await cell(page, 0).click();
+  await page.keyboard.press("5");
+  await expect(page.locator('[data-save="saved"]')).toHaveCount(1);
+  await cell(older, 0).click();
+  await older.keyboard.press("5");
+  await expect(older.locator("dialog[open]")).toContainText("anderes Fenster");
+  await action(older, "load");
+  await expect(older.locator("dialog[open]")).toContainText("Gelöst");
+  await expect(older.locator("dialog[open]")).toContainText("1/3");
+});

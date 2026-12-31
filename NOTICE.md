@@ -13,3 +13,7 @@ BetterDoku changes the data representation, deduction order and step output, sep
 ## Typeface
 
 Inter, copyright 2020 The Inter Project Authors, is distributed with the SIL Open Font License 1.1 in assets/INTER-OFL.txt. The Latin variable font is from @fontsource-variable/inter.
+
+## WebAssembly runtime dependencies
+
+The binary uses serde, serde_core, serde_json, itoa, memchr and zmij. Their MIT license texts are in `assets/rust-notices.txt`. Run `bun scripts/notices.ts` after updating Cargo.lock.

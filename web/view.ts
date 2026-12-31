@@ -45,7 +45,13 @@ export const modeIcons = {
   eternal: "endless",
   custom: "custom",
 } as const;
-const local = (path: string) => new URL(path, import.meta.url).href;
+export const licenses = [
+  ["AGPL-3.0-or-later", "./LICENSE"],
+  ["Kermalis (Zlib)", "./LICENSE-Kermalis.md"],
+  ["Inter (OFL)", "./assets/INTER-OFL.txt"],
+  ["Rust (MIT)", "./assets/rust-notices.txt"],
+  ["Credits", "./NOTICE.md"],
+] as const;
 export const versionLine =
   "Version " +
   version +
@@ -198,13 +204,7 @@ export function views(p: Profile) {
       "<br>" +
       link(root + "/tree/" + revision, t("source")) +
       "<br>" +
-      link(local("./LICENSE"), "AGPL-3.0-or-later") +
-      " · " +
-      link(local("./LICENSE-Kermalis.md"), "Kermalis (Zlib)") +
-      " · " +
-      link(local("./assets/INTER-OFL.txt"), "Inter (OFL)") +
-      " · " +
-      link(local("./NOTICE.md"), "Credits") +
+      licenses.map(([label], i) => button("license-" + i, label)).join(" · ") +
       "</div>"
     );
   }

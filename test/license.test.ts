@@ -16,3 +16,22 @@ test("credit the modified port and keep the exact upstream Zlib notice outside t
     execFileSync("git", ["ls-files", "*.app/*"], { encoding: "utf8" }),
   ).toBe("");
 });
+
+test("all runtime Rust dependencies have matching offline notices for the locked versions", async () => {
+  const text = await Bun.file("web/assets/rust-notices.txt").text();
+  for (const name of [
+    "serde",
+    "serde_json",
+    "serde_core",
+    "memchr",
+    "itoa",
+    "zmij",
+  ]) {
+    const lock = await Bun.file("Cargo.lock").text();
+    const version = lock
+      .split('name = "' + name + '"\nversion = "')[1]
+      .split('"')[0];
+    expect(text).toContain(name + " " + version);
+  }
+  expect(text).toContain("Copyright (c) 2015 Andrew Gallant");
+});

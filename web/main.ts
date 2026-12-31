@@ -50,6 +50,7 @@ import {
   levelBars,
   draftBoard,
   versionLine,
+  licenses,
 } from "./view.ts";
 import { registerPwa } from "./pwa.ts";
 import { icon } from "./icons.ts";
@@ -750,6 +751,19 @@ async function start() {
   }
   function act(id: string) {
     if (stale && id !== "load") return;
+    if (id.startsWith("license-")) {
+      const [title, path] = licenses[Number(id.slice(8))];
+      const text = document.createElement("pre");
+      text.textContent = "…";
+      dialog.innerHTML = ui.shell(title, button("settings", t("back")));
+      dialog.scrollTop = 0;
+      $(".body").append(text);
+      fetch(new URL(path, import.meta.url))
+        .then((r) => r.text())
+        .then((contents) => (text.textContent = contents))
+        .catch(() => (text.textContent = t("error")));
+      return;
+    }
     if (tools.includes(id as Tool)) {
       lastTool = undefined;
       tool = id as Tool;
@@ -1072,7 +1086,12 @@ async function start() {
   registerPwa(
     async () => {
       await pending;
-      return status === "saved";
+      return (
+        status === "saved" &&
+        !drag &&
+        !pressing &&
+        !(modal === "custom" && dialog.querySelector("textarea")?.value)
+      );
     },
     (state) => {
       offline = state;

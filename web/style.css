@@ -1159,3 +1159,72 @@ body:not(.wide) .advice {
     transition: none !important;
   }
 }
+
+/* Keep the deduction next to its cells, above the controls on small screens. */
+dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
+}
+body:not(.wide) #coach {
+  order: -1;
+}
+body:not(.wide) #coach:not(:empty) .advice {
+  margin: 0 0 8px;
+}
+.wide .panel:has(.advice) .controls {
+  min-height: 0;
+  gap: 12px;
+  grid-template-rows: 66px minmax(168px, calc(var(--board) - 316px)) 62px;
+}
+.wide .panel:has(.advice) #numbers button {
+  font-size: 29px;
+}
+.wide .panel:has(.advice) #numbers {
+  gap: 7px;
+}
+.wide .panel:has(.advice) #tools button {
+  min-height: 42px;
+}
+.wide[data-layout="row"] .panel:has(.advice) .controls {
+  grid-template-rows: 66px 60px 62px;
+}
+.wide main {
+  margin-top: clamp(0px, calc((100svh - var(--board) - 302px) / 2), 120px);
+  padding: 12px 0 0;
+}
+.wide footer {
+  padding-bottom: 10px;
+}
+@media (min-height: 676px) and (max-height: 748px) {
+  .wide {
+    --head: 66px;
+  }
+}
+@media (min-width: 820px) and (max-width: 900px) {
+  .wide .top {
+    padding: 0 12px;
+  }
+  .wide nav button {
+    padding: 0 7px;
+  }
+  .wide nav svg {
+    display: none;
+  }
+}
+@media (max-width: 890px) {
+  .wide[data-layout="row"] main {
+    grid-template-columns: minmax(0, var(--board)) minmax(283px, 40vw);
+    width: 100%;
+    gap: 20px;
+    justify-content: center;
+  }
+  .wide[data-layout="row"] #numbers {
+    gap: 2px;
+  }
+  .wide[data-layout="row"] #numbers button {
+    font-size: 20px;
+  }
+}
