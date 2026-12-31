@@ -193,3 +193,84 @@ test("phone and tablet sizes keep game controls inside the viewport width", asyn
     }
   }
 });
+
+test("hint reveals just the technique before the pattern and survives a language change", async ({
+  page,
+}) => {
+  await action(page, "hint");
+  await expect(page.locator("#coach strong")).toHaveText("Einzige Möglichkeit");
+  await expect(page.locator("#coach p")).toBeEmpty({ timeout: 600 });
+  await action(page, "further");
+  await expect(page.locator("#coach p")).toContainText("Prüfe");
+  await expect(page.locator("#board .pattern")).toHaveCount(1);
+  await action(page, "settings");
+  await page.locator("#lang").selectOption("en");
+  await page.locator('dialog [data-action="close"]').click();
+  await expect(page.locator("#coach strong")).toHaveText("Naked Single");
+  await action(page, "further");
+  await expect(page.locator("#coach p")).toContainText("Enter");
+  await expect(page.locator("#status .points strong")).toHaveText("-1,000");
+});
+test("manual imports preserve invalid clues and export only original givens", async ({
+  page,
+}) => {
+  await action(page, "menu");
+  await action(page, "custom");
+  const text = page.locator("textarea");
+  await text.fill("11" + ".".repeat(79));
+  await action(page, "import");
+  await expect(text).toHaveValue("11" + ".".repeat(79));
+  await expect(page.locator(".draft .bad")).toHaveCount(2);
+  await expect(page.locator("#validation")).toContainText("keine Lösung");
+  await text.fill(".".repeat(81));
+  await action(page, "import");
+  await expect(page.locator("#validation")).toContainText("mehrere Lösungen");
+  await text.fill(example.replace("3", "."));
+  await action(page, "import");
+  await cell(page, 0).click();
+  await page.keyboard.press("5");
+  await action(page, "more");
+  await action(page, "export");
+  await expect(text).toHaveValue("00" + example.slice(2));
+});
+test("the keyboard can open the games shelf and return to the same position", async ({
+  page,
+}) => {
+  await page.route("https://games.gehri.xyz/", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<title>All games</title>",
+    }),
+  );
+  const shelf = page.locator(".all");
+  await action(page, "note");
+  await cell(page, 0).click();
+  await page.keyboard.press("4");
+  await expect(page.locator('[data-save="saved"]')).toHaveCount(1);
+  await expect(shelf).toHaveAttribute("href", "https://games.gehri.xyz/");
+  await shelf.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveTitle("All games");
+  await page.goBack();
+  await expect(cell(page, 0)).toHaveText("4");
+});
+test("two taps and a drag keep undo grouped", async ({ page }) => {
+  const a = await cell(page, 39).boundingBox(),
+    b = await cell(page, 41).boundingBox();
+  if (!a || !b) throw Error();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.locator(".chosen")).toHaveCount(3);
+  await expect(page.locator('[data-action="note"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("9");
+  await expect(page.locator("#board .pencil")).toHaveCount(3, {
+    timeout: 1000,
+  });
+  await action(page, "undo");
+  await expect(page.locator("#board .pencil")).toHaveCount(0);
+});

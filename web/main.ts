@@ -525,7 +525,7 @@ async function start() {
     } else if (step && (practice || stage)) {
       const guide = technique(step.tech, prefs.lang);
       heading = guide.name;
-      if (stage < 3) text = guide.description;
+      if (stage < 3) text = practice || stage === 2 ? guide.description : "";
       else if (target)
         text = t(step.place ? "placeAt" : "strikeAt", {
           cell: coords(prefs.lang, target[0]),
