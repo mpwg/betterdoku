@@ -85,3 +85,36 @@ fn xy_chain() {
 fn y_wing() {
     compare("Y-Wing", 14);
 }
+
+#[test]
+fn logical_solver_completes_the_eight_public_puzzles_without_search_placements() {
+    use solver::{candidates, next_step_with_givens};
+    for line in include_str!("reference.txt").lines() {
+        let fields: Vec<_> = line.split('|').collect();
+        let givens = grid(fields[1]);
+        let solved = grid(fields[2]);
+        let mut current = givens;
+        let mut masks = candidates(&current);
+        for _ in 0..=729 {
+            if current == solved {
+                break;
+            }
+            let step = next_step_with_givens(&givens, &current, &masks, 4)
+                .or_else(|| find_step_with_givens(&givens, &current, &masks, 31))
+                .unwrap_or_else(|| panic!("stalled in {} on {current:?}", fields[0]));
+            if let Some((i, d)) = step.place {
+                assert_eq!(solved[i], d);
+                current[i] = d;
+                for (m, legal) in masks.iter_mut().zip(candidates(&current)) {
+                    *m &= legal;
+                }
+            }
+            for (i, d) in step.remove {
+                assert_ne!(solved[i], d);
+                assert_ne!(masks[i] & (1 << (d - 1)), 0);
+                masks[i] &= !(1 << (d - 1));
+            }
+        }
+        assert_eq!(current, solved, "{}", fields[0]);
+    }
+}

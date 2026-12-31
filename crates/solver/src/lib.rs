@@ -40,8 +40,11 @@ const fn houses(cell: usize) -> [usize; 3] {
     [cell / 9, 9 + cell % 9, 18 + block(cell)]
 }
 
+/// One logical deduction. The pattern is separate from the action.
+/// Every step has exactly one placement or a nonempty elimination list.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Step {
+    /// Training ID 0 through 30. ID 31 is the optional XY-Chain.
     pub tech: u8,
     pub cells: Vec<usize>,
     pub place: Option<(usize, u8)>,
@@ -49,4 +52,13 @@ pub struct Step {
 }
 
 pub use exercises::exercise;
-pub use logic::{find_step, find_step_with_givens, next_step, next_step_with_givens};
+pub use logic::{analyze, find_step, find_step_with_givens, next_step, next_step_with_givens};
+
+/// Checked result of a request for a logical deduction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Analysis {
+    Solved,
+    Contradiction,
+    Stuck,
+    Step(Step),
+}

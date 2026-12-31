@@ -63,3 +63,45 @@ fn ambiguous_clues_cannot_license_a_rectangle_deduction() {
     masks[12] = 7;
     assert!(find_step(&grid, &masks, 18).is_none());
 }
+
+#[test]
+fn checked_analysis_differentiates_solved_stuck_and_contradiction() {
+    use solver::{Analysis, analyze, solve};
+    let (givens, current, masks) = exercise(9);
+    assert_eq!(analyze(&givens, &current, &masks, 1), Analysis::Stuck);
+    assert_eq!(
+        analyze(&givens, &current, &masks, 2),
+        Analysis::Step(find_step(&current, &masks, 9).unwrap())
+    );
+    let solved = solve(&givens).unwrap();
+    assert_eq!(analyze(&givens, &solved, &[0; 81], 4), Analysis::Solved);
+    let mut invalid = solved;
+    invalid[0] = invalid[1];
+    assert_eq!(
+        analyze(&invalid, &invalid, &[0; 81], 4),
+        Analysis::Contradiction
+    );
+    let mut missing = masks;
+    let i = current.iter().position(|&d| d == 0).unwrap();
+    missing[i] &= !(1 << (solved[i] - 1));
+    assert_ne!(missing[i], 0);
+    assert_eq!(
+        analyze(&givens, &current, &missing, 4),
+        Analysis::Contradiction
+    );
+}
+
+#[test]
+fn conflicting_masks_are_rejected_even_without_duplicate_entries() {
+    use solver::{Analysis, analyze};
+    let grid = [0; 81];
+    let mut masks = candidates(&grid);
+    masks[0] = 1;
+    masks[10] = 1;
+    assert_eq!(analyze(&grid, &grid, &masks, 4), Analysis::Contradiction);
+    masks = candidates(&grid);
+    for m in &mut masks[72..] {
+        *m &= !1;
+    }
+    assert_eq!(analyze(&grid, &grid, &masks, 4), Analysis::Contradiction);
+}

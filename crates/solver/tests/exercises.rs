@@ -9,15 +9,15 @@ fn expected_steps() -> [Step; 31] {
         // 0. Naked Single
         Step {
             tech: 0,
-            cells: vec![33],
-            place: Some((33, 1)),
+            cells: vec![80],
+            place: Some((80, 6)),
             remove: vec![],
         },
         // 1. Hidden Single
         Step {
             tech: 1,
-            cells: vec![0],
-            place: Some((0, 9)),
+            cells: vec![19],
+            place: Some((19, 6)),
             remove: vec![],
         },
         // 2. Naked Pair
@@ -30,9 +30,9 @@ fn expected_steps() -> [Step; 31] {
         // 3. Locked Candidate
         Step {
             tech: 3,
-            cells: vec![0, 18],
+            cells: vec![30, 39],
             place: None,
-            remove: vec![(2, 7)],
+            remove: vec![(31, 4)],
         },
         // 4. Pointing Tuple
         Step {
@@ -135,8 +135,8 @@ fn expected_steps() -> [Step; 31] {
         // 18. Unique Rectangle
         Step {
             tech: 18,
-            cells: vec![54, 61, 72, 79],
-            place: Some((79, 6)),
+            cells: vec![64, 71, 73, 80],
+            place: Some((64, 2)),
             remove: vec![],
         },
         // 19. Hidden Rectangle
@@ -163,9 +163,9 @@ fn expected_steps() -> [Step; 31] {
         // 22. Jellyfish
         Step {
             tech: 22,
-            cells: vec![10, 11, 28, 33, 47, 48, 57, 60],
+            cells: vec![4, 7, 32, 34, 50, 53, 76, 80],
             place: None,
-            remove: vec![(21, 4), (37, 4)],
+            remove: vec![(13, 8)],
         },
         // 23. Skyscraper
         Step {
@@ -177,16 +177,16 @@ fn expected_steps() -> [Step; 31] {
         // 24. Two String Kite
         Step {
             tech: 24,
-            cells: vec![30, 33, 50, 59],
+            cells: vec![2, 9, 14, 47],
             place: None,
-            remove: vec![(60, 2)],
+            remove: vec![(50, 9)],
         },
         // 25. Empty Rectangle
         Step {
             tech: 25,
-            cells: vec![27, 46, 51, 78],
+            cells: vec![10, 35, 37, 42],
             place: None,
-            remove: vec![(72, 7)],
+            remove: vec![(17, 2)],
         },
         // 26. Color Chain
         Step {
@@ -219,9 +219,9 @@ fn expected_steps() -> [Step; 31] {
         // 30. Finned Jellyfish
         Step {
             tech: 30,
-            cells: vec![1, 3, 29, 31, 35, 46, 49, 57, 62],
+            cells: vec![1, 3, 40, 43, 44, 46, 49, 57, 62],
             place: None,
-            remove: vec![(37, 3)],
+            remove: vec![(35, 3)],
         },
     ]
 }
@@ -301,6 +301,28 @@ fn no_technique_finds_a_pattern_in_unconstrained_candidates() {
     for tech in 0..=31 {
         assert_eq!(
             find_step_with_givens(&grid, &grid, &candidates(&grid), tech),
+            None,
+            "technique {tech}"
+        );
+    }
+}
+
+#[test]
+fn the_target_deduction_exhausts_its_technique_in_each_exercise() {
+    for step in expected_steps() {
+        let tech = step.tech;
+        let (givens, mut grid, mut masks) = exercise(tech);
+        if let Some((i, d)) = step.place {
+            grid[i] = d;
+            for (m, legal) in masks.iter_mut().zip(candidates(&grid)) {
+                *m &= legal;
+            }
+        }
+        for (i, d) in step.remove {
+            masks[i] &= !(1 << (d - 1));
+        }
+        assert_eq!(
+            find_step_with_givens(&givens, &grid, &masks, tech),
             None,
             "technique {tech}"
         );

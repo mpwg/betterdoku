@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Modified Kermalis technique dispatcher. The Rust order follows the training menu.
 
-use crate::{Grid, Masks, Step, candidates, houses};
+use crate::{Analysis, Grid, Masks, Step, candidates, houses};
 
 mod chains;
 mod fish;
@@ -122,6 +122,11 @@ impl<'a> Board<'a> {
         })
     }
 
+    fn next(&self, max_level: u8) -> Option<Step> {
+        let last = *[0, 4, 9, 15, 30].get(max_level as usize)?;
+        (0..=last).find_map(|tech| self.checked_step(tech))
+    }
+
     fn checked_step(&self, tech: u8) -> Option<Step> {
         let step = self.find(tech)?;
         if matches!(tech, 15 | 18..=20) && crate::count_solutions(self.givens) != 1 {
@@ -167,6 +172,24 @@ impl<'a> Board<'a> {
     }
 }
 
+/// Validate original clues, placed values and confirmed candidate exclusions
+/// before requesting a hint. Search provides a feasibility check only.
+/// A solvable puzzle may still have no known deduction at the requested level.
+pub fn analyze(givens: &Grid, grid: &Grid, masks: &Masks, max_level: u8) -> Analysis {
+    let Some(board) = Board::new(givens, grid, masks) else {
+        return Analysis::Contradiction;
+    };
+    if !crate::search::can_complete(grid, masks) {
+        return Analysis::Contradiction;
+    }
+    if !grid.contains(&0) {
+        return Analysis::Solved;
+    }
+    board
+        .next(max_level)
+        .map_or(Analysis::Stuck, Analysis::Step)
+}
+
 /// The first deduction permitted at this difficulty, treating all entries as givens.
 /// Supply only confirmed candidate masks and puzzles already checked for uniqueness.
 pub fn next_step(grid: &Grid, masks: &Masks, max_level: u8) -> Option<Step> {
@@ -180,9 +203,7 @@ pub fn next_step_with_givens(
     masks: &Masks,
     max_level: u8,
 ) -> Option<Step> {
-    let last = *[0, 4, 9, 15, 30].get(max_level as usize)?;
-    let board = Board::new(givens, grid, masks)?;
-    (0..=last).find_map(|tech| board.checked_step(tech))
+    Board::new(givens, grid, masks)?.next(max_level)
 }
 
 /// Test one technique independently of difficulty. All entries count as givens.
