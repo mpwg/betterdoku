@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -34,13 +34,6 @@ async function project(cwd: string) {
     wasm,
   ])
     await cp(path, join(cwd, path), { recursive: true });
-  await writeFile(
-    join(cwd, "web/index.html"),
-    '<!doctype html><script type="module" src="./main.js"></script><body></body>',
-  );
-  await writeFile(join(cwd, "web/main.ts"), host);
-  await writeFile(join(cwd, "web/style.css"), "html { color: green }");
-  await writeFile(join(cwd, "web/worker.ts"), 'postMessage("ready")');
   const git = (...args: string[]) =>
     execFileSync(
       "git",
@@ -80,75 +73,111 @@ async function wake(page: Page) {
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
 }
 
+type Preview = {
+  cwd: string;
+  url: string;
+  build: Awaited<ReturnType<typeof project>>;
+};
+const test = base.extend<{ preview: Preview }>({
+  preview: async ({}, use) => {
+    const cwd = await mkdtemp(join(tmpdir(), "betterdoku-pwa-"));
+    const server = spawn("bun", [resolve("scripts/serve.ts")], {
+      cwd,
+      env: { ...process.env, PORT: "0" },
+    });
+    try {
+      const [output] = await once(server.stdout, "data");
+      const url = /http:\/\/[^\s]+/.exec(output.toString())![0];
+      await use({ cwd, url, build: await project(cwd) });
+    } finally {
+      server.kill();
+      await rm(cwd, { force: true, recursive: true });
+    }
+  },
+});
+
+async function smallHost(cwd: string) {
+  await writeFile(
+    join(cwd, "web/index.html"),
+    '<!doctype html><script type="module" src="./main.js"></script><body></body>',
+  );
+  await writeFile(join(cwd, "web/main.ts"), host);
+  await writeFile(join(cwd, "web/style.css"), "html { color: green }");
+}
+
+test("a failed first install is retried at the next connection", async ({
+  page,
+  preview: { cwd, url, build },
+}) => {
+  await smallHost(cwd);
+  const first = await build("1.0.0");
+  const binary = await readFile(first.wasm);
+  await writeFile(first.wasm, "partial");
+  await page.goto(url);
+  await expect(page.locator("output")).toHaveText("error");
+  await writeFile(first.wasm, binary);
+  await wake(page);
+  await expect(page.locator("output")).toHaveText("ready");
+  expect(await page.evaluate(() => sessionStorage.loads)).toBe("1");
+});
+
 test("A to B retries a bad download and a blocked save, then reloads each window once", async ({
   page,
   context,
+  preview: { cwd, url, build },
 }) => {
-  const cwd = await mkdtemp(join(tmpdir(), "betterdoku-pwa-"));
-  const server = spawn("bun", [resolve("scripts/serve.ts")], {
-    cwd,
-    env: { ...process.env, PORT: "0" },
-  });
-  try {
-    const [output] = await once(server.stdout, "data");
-    const url = /http:\/\/[^\s]+/.exec(output.toString())![0];
-    const build = await project(cwd);
-    const a = await build("1.0.0");
-    const other = await context.newPage();
-    for (const tab of [page, other]) {
-      await tab.goto(url);
-      await expect(tab).toHaveTitle("1.0.0");
-      await expect(tab.locator("output")).toHaveText("ready");
-      await expect(tab.locator("body")).toHaveAttribute(
-        "data-revision",
-        a.revision,
-      );
-    }
-    await context.setOffline(true);
-    await page.locator("input").fill("7");
-    await other.locator("input").fill("3");
-    await other.evaluate(() => {
-      sessionStorage.blocked = "yes";
-    });
-    const b = await build("1.1.0");
-    const binary = await readFile(b.wasm);
-    await writeFile(b.wasm, "partial");
-    await context.setOffline(false);
-    await wake(page);
-    await expect(page.locator("output")).toHaveText("error");
-    await expect(page).toHaveTitle("1.0.0");
-    await writeFile(b.wasm, binary);
-    await wake(page);
-    await expect
-      .poll(() =>
-        page.evaluate(async () =>
-          Boolean((await navigator.serviceWorker.getRegistration())?.waiting),
-        ),
-      )
-      .toBe(true);
-    await expect(page.locator("output")).toHaveText("error");
-    await expect(other).toHaveTitle("1.0.0");
-    await other.evaluate(() => sessionStorage.removeItem("blocked"));
-    await wake(other);
-    for (const [tab, note] of [
-      [page, "7"],
-      [other, "3"],
-    ] as const) {
-      await expect(tab).toHaveTitle("1.1.0");
-      await expect(tab.locator("output")).toHaveText("ready");
-      await expect(tab.locator("body")).toHaveAttribute(
-        "data-revision",
-        b.revision,
-      );
-      await expect(tab.locator("input")).toHaveValue(note);
-      expect(await tab.evaluate(() => sessionStorage.loads)).toBe("2");
-    }
-    await context.setOffline(true);
-    await page.reload();
-    await expect(page.locator("output")).toHaveText("ready");
-    await expect(page.locator("input")).toHaveValue("7");
-  } finally {
-    server.kill();
-    await rm(cwd, { force: true, recursive: true });
+  await smallHost(cwd);
+  const a = await build("1.0.0");
+  const other = await context.newPage();
+  for (const tab of [page, other]) {
+    await tab.goto(url);
+    await expect(tab).toHaveTitle("1.0.0");
+    await expect(tab.locator("output")).toHaveText("ready");
+    await expect(tab.locator("body")).toHaveAttribute(
+      "data-revision",
+      a.revision,
+    );
   }
+  await context.setOffline(true);
+  await page.locator("input").fill("7");
+  await other.locator("input").fill("3");
+  await other.evaluate(() => {
+    sessionStorage.blocked = "yes";
+  });
+  const b = await build("1.1.0");
+  const binary = await readFile(b.wasm);
+  await writeFile(b.wasm, "partial");
+  await context.setOffline(false);
+  await expect(page.locator("output")).toHaveText("error");
+  await expect(page).toHaveTitle("1.0.0");
+  await writeFile(b.wasm, binary);
+  await wake(page);
+  await expect
+    .poll(() =>
+      page.evaluate(async () =>
+        Boolean((await navigator.serviceWorker.getRegistration())?.waiting),
+      ),
+    )
+    .toBe(true);
+  await expect(page.locator("output")).toHaveText("error");
+  await expect(other).toHaveTitle("1.0.0");
+  await other.evaluate(() => sessionStorage.removeItem("blocked"));
+  await wake(other);
+  for (const [tab, note] of [
+    [page, "7"],
+    [other, "3"],
+  ] as const) {
+    await expect(tab).toHaveTitle("1.1.0");
+    await expect(tab.locator("output")).toHaveText("ready");
+    await expect(tab.locator("body")).toHaveAttribute(
+      "data-revision",
+      b.revision,
+    );
+    await expect(tab.locator("input")).toHaveValue(note);
+    expect(await tab.evaluate(() => sessionStorage.loads)).toBe("2");
+  }
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator("output")).toHaveText("ready");
+  await expect(page.locator("input")).toHaveValue("7");
 });

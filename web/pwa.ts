@@ -67,7 +67,11 @@ export function registerPwa(
     worker.addEventListener("statechange", function changed() {
       if (worker.state === "redundant" || worker.state === "activated")
         worker.removeEventListener("statechange", changed);
-      if (worker.state === "redundant") failed();
+      if (worker.state === "redundant") {
+        // A failed first install leaves a registration with no active worker.
+        if (!registration?.active) registration = undefined;
+        failed();
+      }
       if (worker.state === "installed" || worker.state === "activated")
         void check();
     });
