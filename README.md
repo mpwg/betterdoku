@@ -2,6 +2,8 @@
 
 # BetterDoku
 
+[Play BetterDoku](https://games.gehri.xyz/betterdoku/)
+
 BetterDoku is a German and English single-player Sudoku game. Pick a square, check the intersecting houses and enter a digit or record a deduction. Use the bulb to reveal a technique, its pattern and finally a concrete move. A hint never makes a move for you.
 
 ## Run locally
@@ -51,5 +53,7 @@ The browser stores a schema-2 profile in IndexedDB. Upgrading a schema-0 or sche
 ## Release and licenses
 
 TypeScript is the only authored scripting language in the repository. Bun emits browser bundles in the ignored build directory. Rust compiles to WebAssembly. A development build shows its Git revision. For release builds, set `RELEASE_TAG` to `v` plus the package version and `SOURCE_REVISION` to the full checked-out commit. The resulting tree is `dist/betterdoku/`. Use a clean build directory for distribution.
+
+Stable tags trigger a serialized release check. CI archives the tested site under `betterdoku/`. Run `bun scripts/release.ts` to validate the current asset set. For the first release, upload those files through the Cloudflare Workers static assets API for the `betterdoku` Worker. Use the rules in [cloudflare](cloudflare/) with HTML handling and fallback handling set to `none`. For subsequent releases also retain the preceding verified versioned assets. Use `bun scripts/release.ts --verify` to compare the live site to the tested build. Check the game in both languages before updating the catalogue. The public path and IndexedDB profile are compatibility commitments. Preserve installed games and migrate saves on upgrades.
 
 Original BetterDoku contributions use [AGPL-3.0-or-later](LICENSE). The solver includes a **modified port** of parts of Kermalis/SudokuSolver. The [unaltered upstream license](crates/solver/LICENSE-Kermalis.md) applies to that upstream material. Keep both licenses, [attribution](NOTICE.md), dependency notices and the Inter license with the relevant distributions. The in-game settings expose local copies and a source link. Before public distribution, make corresponding source and build instructions accessible at the exact linked revision. The project requires neither C# nor .NET to play, build or check the recorded cases.
