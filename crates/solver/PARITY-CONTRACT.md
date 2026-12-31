@@ -2,9 +2,10 @@
 
 # Solver parity contract
 
-The deliverable is a standalone Rust library (whole-unit replacement). Only
-the game and generator need to call the solver. No language bridge, .NET
-runtime or browser dependency is needed. The reference is
+The deliverable is a standalone Rust library (whole-unit replacement).
+The game, generator and application WebAssembly adapter use the same Rust
+API. The library needs no language bridge, .NET runtime or browser.
+The reference is
 [Kermalis/SudokuSolver at 5f30aaa](https://github.com/Kermalis/SudokuSolver/tree/5f30aaa6da883b6a2aad02a754736a19df057f9d).
 This is a modified port. The original [zlib/libpng notice](LICENSE-Kermalis.md)
 is reproduced verbatim.

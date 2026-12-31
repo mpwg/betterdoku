@@ -105,3 +105,19 @@ fn conflicting_masks_are_rejected_even_without_duplicate_entries() {
     }
     assert_eq!(analyze(&grid, &grid, &masks, 4), Analysis::Contradiction);
 }
+
+#[test]
+fn no_rectangle_can_infer_uniqueness_from_the_current_grid() {
+    use solver::{count_solutions, find_step_with_givens};
+    for tech in [15, 18, 19, 20] {
+        let (original, current, masks) = exercise(tech);
+        assert_eq!(count_solutions(&current), 1);
+        assert!(find_step_with_givens(&original, &current, &masks, tech).is_some());
+        // Exactly the same current grid could also have been reached by
+        // guessing in a puzzle with many completions.
+        assert_eq!(
+            find_step_with_givens(&[0; 81], &current, &masks, tech),
+            None
+        );
+    }
+}
