@@ -4,6 +4,8 @@
 //! Modified port of Kermalis/SudokuSolver. See PORTING.md and LICENSE-Kermalis.md.
 #![forbid(unsafe_code)]
 
+mod exercises;
+mod logic;
 mod search;
 
 pub use search::{candidates, count_solutions, solve};
@@ -46,21 +48,5 @@ pub struct Step {
     pub remove: Vec<(usize, u8)>,
 }
 
-mod logic;
+pub use exercises::exercise;
 pub use logic::{find_step, find_step_with_givens, next_step, next_step_with_givens};
-
-/// A focused exercise, returned as original clues, current grid and live candidates.
-pub fn exercise(tech: u8) -> (Grid, Grid, Masks) {
-    let grid = [0; 81];
-    let mut masks = candidates(&grid);
-    match tech {
-        0 => masks[0] = 1,
-        1 => {
-            for m in &mut masks[1..9] {
-                *m &= !1;
-            }
-        }
-        _ => {}
-    }
-    (grid, grid, masks)
-}

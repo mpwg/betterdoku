@@ -116,3 +116,71 @@ fn basic_and_finned_fish_only_remove_in_cover_lines() {
         assert!(find_step(&[0; 81], &masks, plain).is_none());
     }
 }
+
+fn restrict(masks: &mut Masks, line: impl Iterator<Item = usize>, keep: &[usize]) {
+    for i in line {
+        if !keep.contains(&i) {
+            masks[i] &= !1;
+        }
+    }
+}
+
+#[test]
+fn skyscraper_uses_parallel_links() {
+    let mut m = FULL;
+    restrict(&mut m, 0..9, &[0, 3]);
+    restrict(&mut m, 27..36, &[27, 31]);
+    check(
+        23,
+        &m,
+        &[0, 3, 27, 31],
+        &[(13, 1), (22, 1), (39, 1), (48, 1)],
+    );
+    m[35] |= 1;
+    assert!(find_step(&[0; 81], &m, 23).is_none());
+}
+
+#[test]
+fn kite_joins_distinct_cells_in_the_same_box() {
+    let mut m = FULL;
+    restrict(&mut m, 0..9, &[0, 4]);
+    restrict(&mut m, (1..81).step_by(9), &[10, 37]);
+    check(24, &m, &[0, 4, 10, 37], &[(40, 1)]);
+    m[10] &= !1;
+    m[55] |= 1;
+    assert!(find_step(&[0; 81], &m, 24).is_none());
+}
+
+#[test]
+fn empty_rectangle_requires_two_arms_and_an_external_link() {
+    let mut m = FULL;
+    restrict(
+        &mut m,
+        [0, 1, 2, 9, 10, 11, 18, 19, 20].into_iter(),
+        &[1, 2, 9, 18],
+    );
+    restrict(&mut m, (3..81).step_by(9), &[3, 30]);
+    check(25, &m, &[1, 2, 3, 9, 18, 30], &[(27, 1)]);
+    m[10] |= 1;
+    assert!(find_step(&[0; 81], &m, 25).is_none());
+}
+
+#[test]
+fn coloring_trap_and_color_contradiction_are_distinct() {
+    let mut m = FULL;
+    restrict(&mut m, 0..9, &[0, 3]);
+    restrict(&mut m, (3..81).step_by(9), &[3, 39]);
+    restrict(&mut m, 36..45, &[37, 39]);
+    check(
+        26,
+        &m,
+        &[0, 3, 37, 39],
+        &[(10, 1), (19, 1), (27, 1), (45, 1)],
+    );
+    assert!(find_step(&[0; 81], &m, 27).is_none());
+    m = FULL;
+    restrict(&mut m, 0..9, &[0, 1]);
+    restrict(&mut m, (1..81).step_by(9), &[1, 10]);
+    check(27, &m, &[0, 1, 10], &[(0, 1), (10, 1)]);
+    assert!(find_step(&[0; 81], &m, 26).is_none());
+}

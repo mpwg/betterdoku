@@ -3,6 +3,7 @@
 
 use crate::{Grid, Masks, Step, candidates, houses};
 
+mod chains;
 mod fish;
 mod rectangles;
 mod subsets;
@@ -159,6 +160,7 @@ impl<'a> Board<'a> {
             21 | 29 => self.fish(tech, 3),
             22 | 30 => self.fish(tech, 4),
             15 | 18..=20 => self.rectangle(tech),
+            23..=27 => self.single_digit(tech),
             31 => self.xy_chain(),
             _ => None,
         }
