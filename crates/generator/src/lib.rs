@@ -69,3 +69,64 @@ pub fn carve(seed: u32, level: u8) -> Grid {
     }
     puzzle
 }
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Puzzle {
+    pub puzzle: String,
+    pub level: u8,
+    pub techniques: Vec<u8>,
+}
+/// Rate by the weakest toolbox that can finish a human-readable path.
+/// Solution search only checks deductions, never supplies the path.
+pub fn rate(givens: &Grid) -> Option<Puzzle> {
+    if !givens.contains(&0) || count_solutions(givens) != 1 {
+        return None;
+    }
+    let solution = solve(givens)?;
+    let mut grid = *givens;
+    let mut masks = solver::candidates(givens);
+    let mut techniques = Vec::new();
+    let mut level = 0;
+    while grid != solution {
+        let Some(step) = solver::next_step_with_givens(givens, &grid, &masks, level) else {
+            if level >= 4 {
+                return None;
+            }
+            level += 1;
+            continue;
+        };
+        if !techniques.contains(&step.tech) {
+            techniques.push(step.tech);
+        }
+        let mut changed = false;
+        if let Some((cell, digit)) = step.place {
+            if digit != solution[cell] || grid[cell] != 0 {
+                return None;
+            }
+            grid[cell] = digit;
+            for (prev, next) in masks.iter_mut().zip(solver::candidates(&grid)) {
+                *prev &= next;
+            }
+            changed = true;
+        }
+        for (cell, digit) in step.remove {
+            if digit == solution[cell] {
+                return None;
+            }
+            let bit = 1 << (digit - 1);
+            changed |= masks[cell] & bit != 0;
+            masks[cell] &= !bit;
+        }
+        if !changed {
+            return None;
+        }
+    }
+    Some(Puzzle {
+        puzzle: encode(givens),
+        level,
+        techniques,
+    })
+}
+
+pub fn generate(seed: u32, level: u8) -> Option<Puzzle> {
+    rate(&carve(seed, level))
+}

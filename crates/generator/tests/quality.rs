@@ -24,3 +24,29 @@ fn validate_custom_inputs() {
     assert_eq!(parse("123"), None);
     assert_eq!(parse(&"x".repeat(81)), None);
 }
+#[test]
+fn classification_tracks_actual_techniques_and_rejects_bad_inputs() {
+    let grid =
+        parse("530070000600195000098000060800060003400803001700020006060000280000419005000080079")
+            .unwrap();
+    let result = rate(&grid).expect("entirely solvable by singles");
+    assert_eq!(result.level, 0);
+    assert_eq!(result.techniques, vec![0]);
+    assert!(rate(&[0; 81]).is_none());
+    assert!(rate(&[7; 81]).is_none());
+    assert!(rate(&solver::solve(&grid).unwrap()).is_none());
+}
+#[test]
+fn shipped_pack_has_a_week_of_different_valid_dailies_per_level() {
+    let data = std::fs::read_to_string("../../web/puzzles.json").unwrap_or("[]".into());
+    let puzzles: Vec<Puzzle> = serde_json::from_str(&data).unwrap();
+    let mut unique = std::collections::BTreeSet::new();
+    let mut counts = [0; 5];
+    for p in puzzles {
+        assert!(unique.insert(p.puzzle.clone()));
+        counts[p.level as usize] += 1;
+        let grid = parse(&p.puzzle).unwrap();
+        assert_eq!(rate(&grid), Some(p));
+    }
+    assert!(counts.iter().all(|n| *n >= 21), "{counts:?}");
+}
