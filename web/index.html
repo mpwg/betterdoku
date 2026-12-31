@@ -1,0 +1,42 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f5f5ee" />
+    <title>BetterDoku</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <header></header>
+    <main>
+      <section class="play">
+        <div id="meta"></div>
+        <div class="field">
+          <div id="board" role="grid" aria-label="Sudoku"></div>
+        </div>
+        <div id="status"></div>
+      </section>
+      <section class="panel">
+        <div class="paneltop"></div>
+        <div class="controls">
+          <div id="tools"></div>
+          <div id="numbers"></div>
+          <div id="actions"></div>
+        </div>
+        <div id="coach" aria-live="polite"></div>
+      </section>
+    </main>
+    <footer></footer>
+    <dialog aria-labelledby="dialog-title"></dialog>
+    <div id="notice" role="alert"></div>
+  </body>
+</html>
