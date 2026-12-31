@@ -58,7 +58,10 @@ beforeEach(async () => {
   await put("web/worker.ts", 'postMessage("ok")');
   await put("web/sw.ts", "self.postMessage(__BETTERDOKU_FILES__)");
   await put("web/style.css", "body{color:green}");
-  await put("web/manifest.webmanifest", "{}");
+  await put(
+    "web/manifest.webmanifest",
+    JSON.stringify({ icons: [{ src: "./icons/icon.png" }] }),
+  );
   await put("web/puzzles.json", "[]");
   await put("web/assets/fonts/text.woff2", "font");
   await put("web/icons/icon.png", "art");
@@ -161,4 +164,16 @@ test("the local server scopes redirects, MIME types and caching to BetterDoku", 
   } finally {
     await server.stop(true);
   }
+});
+
+test("a missing icon cannot replace the last complete install", async () => {
+  const { html } = await built();
+  const priorWorker = await read("sw.js").text();
+  await put(
+    "web/manifest.webmanifest",
+    JSON.stringify({ icons: [{ src: "./icons/missing.png" }] }),
+  );
+  expect(run().exitCode).not.toBe(0);
+  expect(await read("index.html").text()).toBe(html);
+  expect(await read("sw.js").text()).toBe(priorWorker);
 });

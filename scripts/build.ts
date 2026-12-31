@@ -51,6 +51,15 @@ export async function build(output = "dist/betterdoku") {
       throw new Error("Unsupported asset path " + name);
     assets.set(name, await Bun.file("web/" + name).bytes());
   }
+  const manifest = JSON.parse(
+    new TextDecoder().decode(assets.get("manifest.webmanifest")),
+  );
+  if (!Array.isArray(manifest.icons) || !manifest.icons.length)
+    throw new Error("Missing installation icons");
+  for (const { src } of manifest.icons) {
+    if (!assets.has(src.replace(/^\.\//, "")))
+      throw new Error("Missing installation icon " + src);
+  }
   for (const name of [
     "LICENSE",
     "NOTICE.md",
