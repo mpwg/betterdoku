@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Game, Mode, Puzzle } from "./core.ts";
+export const dailyModes = ["classic", "assisted", "arcade"] as const;
+export type Daily = (typeof dailyModes)[number];
+export type Lang = "de" | "en";
+export type Layout = "auto" | "row" | "block";
+export function newStats() {
+  return {
+    starts: 0,
+    wins: 0,
+    clean: 0,
+    best: null as number | null,
+    top: null as number | null,
+    streak: 0,
+    longest: 0,
+  };
+}
+export type Stats = ReturnType<typeof newStats>;
+export interface Session {
+  game: Game;
+  day?: number;
+  credited: number;
+}
+export function initial(languages: readonly string[] = []) {
+  const lang =
+    languages
+      .map((l) => l.toLowerCase().split("-")[0])
+      .find((s) => s === "de" || s === "en") ?? "en";
+  return {
+    schema: 1,
+    revision: 0,
+    active: "",
+    settings: {
+      lang: lang as Lang,
+      layout: "auto" as Layout,
+      smart: true,
+      focus: true,
+      complete: true,
+      autoNotes: false,
+      autoBlock: false,
+      switchTool: true,
+      timer: true,
+      sound: true,
+      volume: 0.35,
+    },
+    sessions: {} as Record<string, Session>,
+    calendar: {} as Record<number, Record<string, Puzzle>>,
+    days: { classic: [], assisted: [], arcade: [] } as Record<Daily, number[]>,
+    learned: new Array<number>(31).fill(0),
+    stats: {} as Record<string, Stats>,
+    arcade: 0,
+    stock: [] as Puzzle[],
+    recent: [] as string[],
+  };
+}
+export type Profile = ReturnType<typeof initial>;
+export function dayNumber(d = new Date()) {
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+}
+export function calendar(profile: Profile, day: number, pack: Puzzle[]) {
+  if (profile.calendar[day]) return profile.calendar[day];
+  const slots: Record<string, Puzzle> = {};
+  for (let level = 0; level < 5; level++) {
+    const group = pack.filter((p) => p.level === level);
+    if (group.length < 3) throw Error("Missing daily puzzles");
+    dailyModes.forEach((mode, n) => {
+      slots[mode + level] =
+        group[(((day * 3 + n) % group.length) + group.length) % group.length];
+    });
+  }
+  profile.calendar[day] = slots;
+  return slots;
+}
+export function streak(profile: Profile, mode: Daily, today: number) {
+  const completed = new Set(profile.days[mode]);
+  let cursor = completed.has(today) ? today : today - 1;
+  const end = cursor;
+  while (completed.has(cursor)) cursor--;
+  return end - cursor;
+}
+export function study(profile: Profile, tech: number, helped: boolean) {
+  if (!helped) profile.learned[tech] += 3;
+}
+export function dailyKey(mode: Mode, level: number, day: number) {
+  return day + "-" + mode + level;
+}
+export function begin(p: Profile, g: Game, day?: number) {
+  const id =
+    day === undefined ? crypto.randomUUID() : dailyKey(g.mode, g.level, day);
+  p.active = id;
+  if (p.sessions[id]) return;
+  p.sessions[id] = { game: g, day, credited: g.round - 1 };
+  const stats = (p.stats[g.mode + g.level] ??= newStats());
+  stats.starts++;
+  p.recent = [g.puzzle, ...p.recent].slice(0, 200);
+  for (const [key, s] of Object.entries(p.sessions)) {
+    if (
+      key !== id &&
+      s.game.status !== "playing" &&
+      !(s.game.mode === "eternal" && s.game.status === "won") &&
+      (s.day === undefined || s.day < dayNumber() - 2)
+    )
+      delete p.sessions[key];
+  }
+}
+export function finish(p: Profile, g: Game, earned: number[]) {
+  const s = p.sessions[p.active];
+  s.game = g;
+  if (g.status === "playing" || g.round <= s.credited) return;
+  s.credited = g.round;
+  const stats = p.stats[g.mode + g.level];
+  if (g.status === "lost") {
+    stats.streak = 0;
+    return;
+  }
+  for (const id of new Set(earned)) p.learned[id]++;
+  stats.wins++;
+  if (!g.hints && !g.recovered) stats.clean++;
+  stats.streak = g.mode === "arcade" && !g.hearts ? 0 : stats.streak + 1;
+  if (g.mode === "arcade" && !g.daily) p.arcade = g.hearts ? p.arcade + 1 : 0;
+  stats.longest = Math.max(stats.longest, stats.streak);
+  stats.best = Math.min(stats.best ?? Infinity, g.seconds);
+  stats.top = Math.max(stats.top ?? -Infinity, g.score + g.run_score);
+  if (s.day !== undefined) {
+    const days = p.days[g.mode as Daily];
+    if (!days.includes(s.day)) days.push(s.day);
+  }
+}
+export function restore(raw: unknown, valid: (g: Game) => boolean): Profile {
+  const p = structuredClone(raw) as Profile;
+  if (p.schema === 0) {
+    p.settings = { ...initial().settings, ...p.settings };
+    p.schema = 1;
+  }
+  if (
+    p.schema !== 1 ||
+    !Number.isInteger(p.revision) ||
+    !["de", "en"].includes(p.settings.lang) ||
+    !["row", "block", "auto"].includes(p.settings.layout) ||
+    !Array.isArray(p.learned) ||
+    p.learned.length !== 31 ||
+    !p.learned.every(Number.isInteger) ||
+    !p.sessions[p.active] ||
+    !Object.values(p.sessions).every(
+      (s) => valid(s.game) && p.stats[s.game.mode + s.game.level],
+    ) ||
+    !Array.isArray(p.stock) ||
+    !Array.isArray(p.recent) ||
+    !p.calendar ||
+    dailyModes.some((m) => !Array.isArray(p.days[m]))
+  )
+    throw Error("corrupt");
+  return p;
+}
+
+// All records affected by a finish share a revision and a single read/write transaction.
+export class Database {
+  private constructor(private db: IDBDatabase) {}
+  static open(name = "betterdoku") {
+    return new Promise<Database>((resolve, reject) => {
+      const request = indexedDB.open(name, 1);
+      request.onupgradeneeded = () =>
+        request.result.createObjectStore("profiles");
+      request.onsuccess = () => {
+        request.result.onversionchange = () => request.result.close();
+        resolve(new Database(request.result));
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(Error("blocked"));
+    });
+  }
+  async read(valid: (g: Game) => boolean) {
+    const raw = await new Promise<unknown>((resolve, reject) => {
+      const req = this.db
+        .transaction("profiles")
+        .objectStore("profiles")
+        .get("local");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return raw === undefined ? undefined : restore(raw, valid);
+  }
+  write(p: Profile) {
+    const snapshot = structuredClone(p);
+    return new Promise<void>((resolve, reject) => {
+      const tx = this.db.transaction("profiles", "readwrite");
+      const store = tx.objectStore("profiles");
+      const req = store.get("local");
+      let stale = false;
+      req.onsuccess = () => {
+        if ((req.result?.revision ?? 0) !== snapshot.revision) {
+          stale = true;
+          tx.abort();
+          return;
+        }
+        snapshot.revision++;
+        store.put(snapshot, "local");
+      };
+      tx.oncomplete = () => {
+        p.revision = snapshot.revision;
+        resolve();
+      };
+      tx.onabort = () => reject(stale ? Error("stale") : tx.error);
+    });
+  }
+}
