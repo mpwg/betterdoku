@@ -21,3 +21,15 @@ test("same row column and block, smart keys, classical daily restrictions", () =
   expect(allowed([1], [0, 2], false, 1)).toBe(true);
   expect(clock(3605)).toBe("1:00:05");
 });
+
+test("browser code, service workers, build scripts and tests stay TypeScript only", async () => {
+  const tracked = (
+    await Bun.$`git ls-files -z --cached --others --exclude-standard`.text()
+  ).split("\0");
+  expect(tracked.filter((f) => /\.(?:[cm]?js|jsx)$/i.test(f))).toEqual([]);
+  const html = await Bun.file("web/index.html").text();
+  expect(html).not.toMatch(/<script[^>]*>\s*[^<\s]|\son\w+=/i);
+  expect(await Bun.file(".github/workflows/check.yml").text()).toContain(
+    "bun run check",
+  );
+});
