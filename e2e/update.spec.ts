@@ -3,6 +3,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, get } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -180,4 +181,83 @@ test("A to B retries a bad download and a blocked save, then reloads each window
   await page.reload();
   await expect(page.locator("output")).toHaveText("ready");
   await expect(page.locator("input")).toHaveValue("7");
+});
+
+// Host a second offline game at a deliberately similar path on the same origin.
+async function sharedOrigin({ cwd, url }: Preview) {
+  const entry = join(cwd, "neighbor.ts");
+  await writeFile(
+    entry,
+    `
+const worker = self as unknown as ServiceWorkerGlobalScope;
+const cacheName = "betterdoku2:assets";
+worker.addEventListener("install", event => {
+  event.waitUntil(caches.open(cacheName).then(cache => cache.add("./")));
+});
+worker.addEventListener("fetch", event => {
+  event.respondWith(caches.match(event.request,{cacheName}).then(hit => hit ?? Response.error()));
+});
+`,
+  );
+  const script = execFileSync("bun", ["build", entry, "--target=browser"]);
+  const server = createServer((request, response) => {
+    if (request.url === "/betterdoku2/sw.js") {
+      response.writeHead(200, { "Content-Type": "text/javascript" });
+      response.end(script);
+    } else if (request.url === "/betterdoku2/") {
+      response.writeHead(200, {
+        "Content-Type": "text/html",
+        "Cache-Control": "no-store",
+      });
+      response.end("<title>Neighbor</title><button>Play</button>");
+    } else if (request.url?.startsWith("/betterdoku/")) {
+      get(new URL(request.url, url), (upstream) => {
+        response.writeHead(upstream.statusCode!, upstream.headers);
+        upstream.pipe(response);
+      }).on("error", () => response.destroy());
+    } else {
+      response.writeHead(404);
+      response.end();
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Missing test port");
+  return { server, origin: "http://127.0.0.1:" + address.port };
+}
+
+test("an adjacent game retains its own offline shell and progress when BetterDoku updates", async ({
+  preview,
+  context,
+  page,
+}) => {
+  const neighbor = await context.newPage();
+  const { server, origin } = await sharedOrigin(preview);
+  try {
+    await smallHost(preview.cwd);
+    await preview.build("1.0.0");
+    await neighbor.goto(origin + "/betterdoku2/");
+    await neighbor.evaluate(async () => {
+      await navigator.serviceWorker.register("./sw.js");
+      await navigator.serviceWorker.ready;
+      localStorage.setItem("betterdoku2:score", "27");
+    });
+    await page.goto(origin + "/betterdoku/?from=shelf");
+    await expect(page.locator("output")).toHaveText("ready");
+    await preview.build("1.1.0");
+    await wake(page);
+    await expect(page).toHaveTitle("1.1.0");
+    await expect(page.locator("output")).toHaveText("ready");
+    await context.setOffline(true);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+  await neighbor.reload();
+  await expect(neighbor).toHaveTitle("Neighbor");
+  expect(
+    await neighbor.evaluate(() => localStorage.getItem("betterdoku2:score")),
+  ).toBe("27");
 });
