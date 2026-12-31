@@ -4,7 +4,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { execFileSync } from "node:child_process";
 
-const git = (...args) =>
+const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
 if (git("rev-parse", "--show-prefix").trim())
   throw Error("Run at the Git root");
@@ -13,7 +13,7 @@ const files = new Set(
     .split("\0")
     .filter(Boolean),
 );
-const licenses = new Map();
+const licenses = new Map<string, string>();
 const args = process.argv.slice(2);
 while (args.length) {
   const flag = args.shift(),
@@ -36,8 +36,12 @@ while (args.length) {
   licenses.set(file, value);
 }
 
-function syntax(path) {
-  if (path.startsWith("LICENSES/") || /^(LICENSE|LICENCE|COPYING|NOTICE)([-.][^.]+)?\.md$/i.test(basename(path))) return null;
+function syntax(path: string) {
+  if (
+    path.startsWith("LICENSES/") ||
+    /^(LICENSE|LICENCE|COPYING|NOTICE)([-.][^.]+)?\.md$/i.test(basename(path))
+  )
+    return null;
   const ext = extname(path).toLowerCase().slice(1);
   if (/^(rs|[cm]?[jt]sx?|wgsl|glsl|vert|frag|c|h|cpp|hpp|jsonc)$/.test(ext))
     return "slash";
@@ -54,7 +58,7 @@ function syntax(path) {
   return null;
 }
 
-function header(text, style) {
+function header(text: string, style: NonNullable<ReturnType<typeof syntax>>) {
   let rest = text
     .replace(/^\uFEFF/, "")
     .replace(/^#!(?!\[)[^\n]*\n/, "")
@@ -75,7 +79,7 @@ function header(text, style) {
   return comments.join("\n");
 }
 
-function check(path) {
+function check(path: string) {
   if (!lstatSync(path).isFile())
     throw Error("Review symlink or submodule separately");
   const style = syntax(path);
@@ -89,7 +93,7 @@ function check(path) {
   const prefix = header(body, style);
   const tags = [
     ...prefix.matchAll(/^\s*\*?\s*SPDX-License-Identifier:[ \t]*(.*)$/gm),
-  ].map((m) => m[1].trim());
+  ].map((m) => (m[1] ?? "").trim());
   const expected = licenses.get(path) ?? "AGPL-3.0-or-later";
   if (tags.length !== 1 || tags[0] !== expected)
     throw Error("Expected SPDX-License-Identifier: " + expected);
@@ -101,7 +105,9 @@ for (const path of files) {
   try {
     if (check(path)) count++;
   } catch (error) {
-    console.error(path + ": " + error.message);
+    console.error(
+      path + ": " + (error instanceof Error ? error.message : String(error)),
+    );
     process.exitCode = 1;
   }
 }
