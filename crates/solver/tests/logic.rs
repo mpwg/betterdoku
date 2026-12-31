@@ -52,3 +52,14 @@ fn malformed_masks_or_givens_suppress_hints() {
         assert!(next_step(&grid, &masks, 4).is_none());
     }
 }
+
+#[test]
+fn ambiguous_clues_cannot_license_a_rectangle_deduction() {
+    let grid = [0; 81];
+    let mut masks = candidates(&grid);
+    for i in [0, 3, 9] {
+        masks[i] = 3;
+    }
+    masks[12] = 7;
+    assert!(find_step(&grid, &masks, 18).is_none());
+}
