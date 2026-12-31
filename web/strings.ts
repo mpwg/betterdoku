@@ -218,11 +218,11 @@ export const messages = {
     "Arrow keys move the selection. Press 1–9 to enter digits, S, N, M or X to switch tools and Z to undo.",
   ],
   introFocus: [
-    "Tippe auf die 7 unten, um alle möglichen Felder für die 7 zu sehen.",
+    "Tippe auf die Zifferntaste 7. Schraffierte Felder scheiden für die 7 aus.",
     "Press 7 on the keypad to see where a 7 could go.",
   ],
   introMark: [
-    "Markiere die 7 in Zeile 2, Spalte 2. Die beiden Siebener im linken Block liegen in einer Zeile.",
+    "Markiere die 7 in Zeile 2, Spalte 2. Beide möglichen Plätze für die 7 im linken Block liegen in einer Zeile.",
     "Mark the 7 in row 2, column 2. Both possible 7s in the left box lie in one row.",
   ],
   introStrike: [
@@ -230,8 +230,8 @@ export const messages = {
     "The left box needs its 7 in row 2. Cross out the 7 in row 2, column 5.",
   ],
   introEnd: [
-    "Jetzt kennst du den Zahlenfokus, das Markieren und das Streichen.",
-    "You can now focus digits, mark notes and cross out candidates.",
+    "Jetzt kennst du den Zahlenfokus, das Markieren und das Streichen. In Zeile 2, Spalte 5 bleibt nur die 9 übrig.",
+    "You can now focus digits, mark notes and cross out candidates. Only 9 remains in row 2, column 5.",
   ],
   arcadeHelp: [
     "Drei Herzen. Fehler kosten ein Herz, Hinweise ein Viertel. Bei null endet die Serie. Das Rätsel kannst du noch lösen.",

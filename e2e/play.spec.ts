@@ -108,3 +108,88 @@ test("a stale window cannot double-credit a win", async ({ page, context }) => {
   await expect(older.locator("dialog[open]")).toContainText("Gelöst");
   await expect(older.locator("dialog[open]")).toContainText("1/3");
 });
+
+test("the pointing tutorial shows a valid position and the actual candidates", async ({
+  page,
+}) => {
+  await action(page, "intro");
+  await expect(cell(page, 10)).toHaveText("79", { timeout: 700 });
+  await expect(cell(page, 11)).toHaveText("789");
+  await expect(cell(page, 13)).toHaveText("79");
+  await expect(cell(page, 26)).toHaveText("7");
+  await page.keyboard.press("7");
+  await cell(page, 10).click();
+  await page.keyboard.press("7");
+  await cell(page, 13).click();
+  await page.keyboard.press("7");
+  await expect(page.locator("dialog[open]")).toContainText("9");
+});
+test("a layout switch, accidental gesture and pause preserve a note", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await action(page, "note");
+  await cell(page, 0).click();
+  await page.keyboard.press("4");
+  await expect(cell(page, 0)).toHaveText("4");
+  await action(page, "layout");
+  await expect(page.locator("body")).toHaveAttribute("data-layout", "block");
+  await page.setViewportSize({ width: 844, height: 390 });
+  const loc = await cell(page, 2).boundingBox();
+  if (!loc) throw Error();
+  await page.mouse.move(loc.x + 5, loc.y + 5);
+  await page.mouse.down();
+  await page.locator("#board").dispatchEvent("pointercancel");
+  await page.mouse.up();
+  await expect(cell(page, 0)).toHaveAttribute("aria-selected", "true");
+  await action(page, "pause");
+  await action(page, "close");
+  await expect(cell(page, 0)).toHaveText("4");
+});
+test("a digit can be focused and notes can be highlighted, crossed out and restored", async ({
+  page,
+}) => {
+  await cell(page, 1).click();
+  await expect(key(page, 5)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".excluded").first()).toBeVisible();
+  await action(page, "accent");
+  await cell(page, 0).click();
+  await page.keyboard.press("4");
+  await expect(cell(page, 0).locator(".circled")).toHaveText("4");
+  await action(page, "strike");
+  await page.keyboard.press("4");
+  await expect(cell(page, 0).locator(".crossed")).toHaveText("4");
+  await action(page, "undo");
+  await expect(cell(page, 0).locator(".circled")).toHaveText("4");
+});
+test("phone and tablet sizes keep game controls inside the viewport width", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [320, 568],
+    [667, 375],
+    [768, 1024],
+    [820, 1180],
+    [1024, 768],
+    [1366, 780],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth - window.innerWidth,
+          ),
+        { timeout: 800 },
+      )
+      .toBeLessThanOrEqual(1);
+    for (const target of ["#board", ".all", "#numbers", "#actions"]) {
+      const box = await page.locator(target).boundingBox();
+      expect(box, target).toBeTruthy();
+      expect(box!.x, target + " " + width).toBeGreaterThanOrEqual(-1);
+      expect(box!.x + box!.width, target + " " + width).toBeLessThanOrEqual(
+        width + 1,
+      );
+    }
+  }
+});

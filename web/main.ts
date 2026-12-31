@@ -60,15 +60,15 @@ const board = $("#board");
 const cells = createBoard(board);
 const tools: Tool[] = ["set", "note", "accent", "strike"];
 const zeros = () => Array<number>(81).fill(0);
-const tutorial = (): Board => {
-  const grid = "000010000000000000000000000" + "0".repeat(54);
-  const notes = zeros(),
-    masks = zeros();
-  for (const i of [10, 11, 13, 16, 17, 31, 42, 60, 67, 68, 70, 78])
-    masks[i] = bit(7);
-  notes[10] = bit(7) | bit(5);
-  notes[11] = bit(7) | bit(8);
-  notes[13] = bit(7) | bit(9);
+const tutorial = (core: Awaited<ReturnType<typeof init>>): Board => {
+  // Generated from seed 124310 with a column permutation and digit relabeling.
+  const grid =
+    "036501000400302000125064007000000720000026043640703008584100070000000805760285430";
+  const result = core.open({ puzzle: grid }, "custom", false);
+  if ("error" in result) throw Error(result.error);
+  const masks = result.masks;
+  const notes = zeros();
+  for (const i of [10, 11, 13]) notes[i] = masks[i];
   return {
     puzzle: grid,
     grid,
@@ -825,7 +825,7 @@ async function start() {
       case "intro":
         dismiss();
         reset();
-        intro = tutorial();
+        intro = tutorial(core);
         tutorialStage = 0;
         render();
         break;
