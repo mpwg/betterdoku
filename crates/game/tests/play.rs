@@ -432,3 +432,54 @@ fn same_level_can_have_different_factors_while_duplicate_techniques_add_no_weigh
         assert_eq!(game.score, points);
     }
 }
+
+#[test]
+fn corrupt_saves_are_rejected_before_any_move() {
+    let mut game = start("assisted", &[0, 1]);
+    set(&mut game, 0, 1);
+    game.apply(Action::Hint { tech: 1 });
+    let save = serde_json::to_value(&game).unwrap();
+    assert!(game.valid());
+    for (field, broken) in [
+        ("/grid", json!("1")),
+        ("/grid", json!("0".repeat(81))),
+        ("/solution", json!("1".repeat(81))),
+        ("/puzzle", json!(SOLUTION)),
+        ("/mode", json!("speed")),
+        ("/level", json!(5)),
+        ("/techniques/0", json!(31)),
+        ("/used/0", json!(31)),
+        ("/hearts", json!(13)),
+        ("/status", json!("won")),
+        ("/round", json!(0)),
+        ("/hints", json!(5)),
+        ("/seen/0/strikes", json!([])),
+        ("/strikes/1", json!(512)),
+        ("/notes", json!([])),
+        ("/accents/1", json!(8)),
+        ("/points/0", json!(1001)),
+        ("/score", json!(123)),
+        ("/history/0/0/cell", json!(81)),
+        ("/history/0/0/digit", json!(10)),
+        ("/history/0/0/cell", json!(4)),
+    ] {
+        let mut copy = save.clone();
+        *copy.pointer_mut(field).unwrap() = broken;
+        let mut damaged: Game = serde_json::from_value(copy).unwrap();
+        assert!(!damaged.valid(), "{field}");
+        assert_eq!(damaged.apply(Action::Undo), "invalid", "{field}");
+    }
+}
+
+#[test]
+fn invalid_next_round_preserves_the_previous_result() {
+    let mut game = start("eternal", &[0]);
+    set(&mut game, 0, 1);
+    let won = serde_json::to_value(&game).unwrap();
+    for invalid in [SOLUTION, "123"] {
+        let next =
+            json!({"type":"next","puzzle":invalid,"solution":SOLUTION,"level":0,"techniques":[0]});
+        assert_eq!(play(&mut game, next), "invalid");
+        assert_eq!(serde_json::to_value(&game).unwrap(), won);
+    }
+}

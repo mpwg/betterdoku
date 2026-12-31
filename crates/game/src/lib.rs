@@ -9,6 +9,7 @@
 
 mod board;
 mod score;
+mod validate;
 
 use board::Mark;
 use serde::{Deserialize, Serialize};
@@ -140,6 +141,9 @@ impl Game {
 
     /// Apply one action and return a stable feedback code, empty on ordinary success.
     pub fn apply(&mut self, action: Action) -> String {
+        if !self.valid() {
+            return "invalid".into();
+        }
         if let Action::Next {
             puzzle,
             solution,
@@ -161,6 +165,9 @@ impl Game {
             next.hearts = self.hearts;
             next.run_score = self.run_score.saturating_add(self.score);
             next.round = self.round.saturating_add(1);
+            if !next.valid() {
+                return "invalid".into();
+            }
             *self = next;
             return String::new();
         }

@@ -8,7 +8,7 @@ pub(super) enum Mark {
     Strike,
 }
 
-fn block(cell: usize) -> usize {
+pub(super) fn block(cell: usize) -> usize {
     cell / 27 * 3 + cell % 9 / 3
 }
 
