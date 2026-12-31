@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Modified Rust port of Kermalis/SudokuSolver, copyright (c) 2020 Kermalis.
+// Upstream license: Zlib (see LICENSE-Kermalis.md). Changes: AGPL-3.0-or-later.
 //! Modified Kermalis unique, hidden and avoidable rectangles.
 //! In exactly two boxes, an alternating pair of digits can be swapped
 //! without changing any house. A unique puzzle cannot finish this way.

@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Reference cases from Kermalis/SudokuSolver, copyright (c) 2020 Kermalis.
+// Upstream license: Zlib (see LICENSE-Kermalis.md). Changes: AGPL-3.0-or-later.
 //! First named action in each executed Kermalis TestSolverTechniques case.
-use solver::{Grid, Masks, Step, find_step_with_givens};
-
-fn grid(s: &str) -> Grid {
-    s.as_bytes()
-        .try_into()
-        .map(|b: &[u8; 81]| b.map(|d| d - b'0'))
-        .unwrap()
-}
+mod common;
+use common::{grid, masks, records};
+use solver::{Step, find_step_with_givens};
 
 fn actions(field: &str) -> Vec<(usize, u8)> {
     field
@@ -21,15 +18,10 @@ fn actions(field: &str) -> Vec<(usize, u8)> {
 }
 
 fn compare(name: &str, tech: u8) {
-    let line = include_str!("reference.txt")
-        .lines()
-        .find(|line| line.starts_with(name))
-        .unwrap();
-    let fields: Vec<_> = line.split('|').collect();
+    let fields = records().find(|fields| fields[0] == name).unwrap();
     let givens = grid(fields[1]);
     let current = grid(fields[3]);
-    let masks: Masks =
-        std::array::from_fn(|i| u16::from_str_radix(&fields[4][3 * i..3 * i + 3], 16).unwrap());
+    let masks = masks(fields[4]);
     let mut cells: Vec<usize> = fields[5].split(',').map(|s| s.parse().unwrap()).collect();
     let place = actions(fields[6]).first().copied();
     let remove = if place.is_none() {
@@ -89,8 +81,7 @@ fn y_wing() {
 #[test]
 fn logical_solver_completes_the_eight_public_puzzles_without_search_placements() {
     use solver::{candidates, next_step_with_givens};
-    for line in include_str!("reference.txt").lines() {
-        let fields: Vec<_> = line.split('|').collect();
+    for fields in records() {
         let givens = grid(fields[1]);
         let solved = grid(fields[2]);
         let mut current = givens;
@@ -117,4 +108,17 @@ fn logical_solver_completes_the_eight_public_puzzles_without_search_placements()
         }
         assert_eq!(current, solved, "{}", fields[0]);
     }
+}
+
+#[test]
+fn matches_all_eight_kermalis_solutions() {
+    use solver::{count_solutions, solve};
+    let mut cases = 0;
+    for fields in records() {
+        let puzzle = grid(fields[1]);
+        assert_eq!(count_solutions(&puzzle), 1, "{}", fields[0]);
+        assert_eq!(solve(&puzzle), Some(grid(fields[2])), "{}", fields[0]);
+        cases += 1;
+    }
+    assert_eq!(cases, 8);
 }

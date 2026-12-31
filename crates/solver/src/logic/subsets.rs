@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Modified Rust port of Kermalis/SudokuSolver, copyright (c) 2020 Kermalis.
+// Upstream license: Zlib (see LICENSE-Kermalis.md). Changes: AGPL-3.0-or-later.
 //! Modified Kermalis naked/hidden tuples, locked candidates and pointing tuples.
 
 use super::{Board, HOUSE, Step, common_peers, indices, subsets, union};

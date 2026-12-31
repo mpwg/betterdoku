@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Modified Rust port of Kermalis/SudokuSolver, copyright (c) 2020 Kermalis.
+// Upstream license: Zlib (see LICENSE-Kermalis.md). Changes: AGPL-3.0-or-later.
 //! Modified Kermalis technique dispatcher. The Rust order follows the training menu.
 
 use crate::{Analysis, Grid, Masks, Step, candidates, houses};
@@ -285,5 +287,75 @@ mod tests {
         let givens = [0; 81];
         let board = Board::new(&givens, &grid, &masks).unwrap();
         assert!(board.find(15).is_none());
+    }
+
+    #[test]
+    fn avoidable_rectangle_with_two_open_corners_uses_their_extra() {
+        let givens = [0; 81];
+        let mut grid = [0; 81];
+        grid[0] = 1;
+        grid[9] = 2;
+        let mut masks = candidates(&grid);
+        masks[3] = 6;
+        masks[12] = 5;
+        let step = Board::new(&givens, &grid, &masks)
+            .unwrap()
+            .find(15)
+            .unwrap();
+        assert_eq!(step.cells, [0, 3, 9, 12]);
+        assert!(step.remove.contains(&(30, 3)));
+        masks[12] = 9;
+        assert!(
+            Board::new(&givens, &grid, &masks)
+                .unwrap()
+                .find(15)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn unique_rectangle_subsets_and_strong_links() {
+        let grid = [0; 81];
+        let mut masks = [ALL; 81];
+        masks[0] = 3;
+        masks[9] = 3;
+        masks[3] = 7;
+        masks[12] = 11;
+        // Type 3. Candidate 3 or 4 must be in the roofs. Cell 30 takes the other.
+        masks[30] = 12;
+        let step = Board::new(&grid, &grid, &masks).unwrap().find(18).unwrap();
+        assert_eq!(step.cells, [0, 3, 9, 12, 30]);
+        assert_eq!(step.remove.len(), 12);
+        assert!(step.remove.contains(&(21, 3)));
+        assert!(step.remove.contains(&(21, 4)));
+        // Type 4. Digit 1 occupies one roof and the other needs an extra.
+        for i in (21..81).step_by(9) {
+            masks[i] &= !1;
+        }
+        let step = Board::new(&grid, &grid, &masks).unwrap().find(18).unwrap();
+        assert_eq!(step.cells, [0, 3, 9, 12]);
+        assert_eq!(step.remove, [(3, 2), (12, 2)]);
+    }
+
+    #[test]
+    fn three_roofs_or_diagonal_roofs() {
+        let grid = [0; 81];
+        let mut masks = [ALL; 81];
+        masks[0] = 3;
+        for i in [3, 9, 12] {
+            masks[i] = 7;
+        }
+        // Type 5. All three roofs share the same extra digit.
+        let step = Board::new(&grid, &grid, &masks).unwrap().find(20).unwrap();
+        assert_eq!(step.remove, [(13, 3), (14, 3)]);
+        // Type 6. The four closed links force digit 1 onto the pure diagonal.
+        masks[12] = 3;
+        for i in indices(
+            (HOUSE[0] | HOUSE[1] | HOUSE[9] | HOUSE[12]) & !(1 << 0 | 1 << 3 | 1 << 9 | 1 << 12),
+        ) {
+            masks[i] &= !1;
+        }
+        let step = Board::new(&grid, &grid, &masks).unwrap().find(18).unwrap();
+        assert_eq!(step.place, Some((0, 1)));
     }
 }

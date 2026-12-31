@@ -1,25 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use solver::{Grid, candidates, count_solutions, solve};
-
-fn grid(s: &str) -> Grid {
-    s.as_bytes()
-        .try_into()
-        .map(|b: &[u8; 81]| b.map(|d| d - b'0'))
-        .unwrap()
-}
-
-#[test]
-fn matches_all_eight_kermalis_solutions() {
-    let mut cases = 0;
-    for line in include_str!("reference.txt").lines() {
-        let fields: Vec<_> = line.split('|').collect();
-        let puzzle = grid(fields[1]);
-        assert_eq!(count_solutions(&puzzle), 1, "{}", fields[0]);
-        assert_eq!(solve(&puzzle), Some(grid(fields[2])), "{}", fields[0]);
-        cases += 1;
-    }
-    assert_eq!(cases, 8);
-}
+use solver::{candidates, count_solutions, solve};
 
 #[test]
 fn rejects_bad_inputs_and_stops_at_two_solutions() {

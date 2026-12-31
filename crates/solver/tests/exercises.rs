@@ -328,3 +328,30 @@ fn the_target_deduction_exhausts_its_technique_in_each_exercise() {
         );
     }
 }
+
+#[test]
+fn cycling_the_digits_preserves_every_training_target() {
+    for expected in expected_steps() {
+        let tech = expected.tech;
+        let (original, current, masks) = exercise(tech);
+        for shift in 1..=8 {
+            let rotate = |d: u8| if d == 0 { 0 } else { (d - 1 + shift) % 9 + 1 };
+            let givens = original.map(rotate);
+            let grid = current.map(rotate);
+            let masks = masks.map(|m| ((m << shift) | (m >> (9 - shift))) & 511);
+            let step = find_step_with_givens(&givens, &grid, &masks, tech).unwrap();
+            assert_eq!(
+                step.cells, expected.cells,
+                "technique {tech}, shift {shift}"
+            );
+            assert_eq!(step.place, expected.place.map(|(i, d)| (i, rotate(d))));
+            let mut remove: Vec<_> = expected
+                .remove
+                .iter()
+                .map(|&(i, d)| (i, rotate(d)))
+                .collect();
+            remove.sort_unstable();
+            assert_eq!(step.remove, remove, "technique {tech}, shift {shift}");
+        }
+    }
+}
