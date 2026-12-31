@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "bun:test";
 import type { Exercise } from "../web/core.ts";
-import { attempt, startPractice } from "../web/training.ts";
+import { attempt, startPractice, technique } from "../web/training.ts";
 
 const single: Exercise = {
   puzzle: "012345670" + "0".repeat(72),
@@ -100,4 +100,22 @@ test("backward rotation keeps the pattern and maps both elimination targets and 
     [2, 9],
     [11, 9],
   ]);
+});
+
+test("all solver exercises get distinct labels and localized instructions in both menus", () => {
+  const german = new Set<string>();
+  const english = new Set<string>();
+  for (let id = 0; id <= 30; id++) {
+    const de = technique(id, "de");
+    const en = technique(id, "en");
+    expect(de.name.trim()).toBeTruthy();
+    expect(en.name.trim()).toBeTruthy();
+    expect(de.description.trim()).toBeTruthy();
+    expect(en.description.trim()).toBeTruthy();
+    expect(de.description).not.toBe(en.description);
+    german.add(de.name);
+    english.add(en.name);
+  }
+  expect(german.size).toBe(31);
+  expect(english.size).toBe(31);
 });
