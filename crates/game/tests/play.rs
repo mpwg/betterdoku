@@ -91,3 +91,131 @@ fn erased_entries_can_be_undone_after_a_reload_and_a_win_is_final() {
     assert_eq!(set(&mut resumed, 80, 8), "finished");
     assert_eq!(resumed.grid, SOLUTION);
 }
+
+fn mark(game: &mut Game, kind: &str, cells: &[usize], digit: u8) -> String {
+    play(
+        game,
+        json!({"type":kind,"cells":cells,"digit":digit,"auto":false}),
+    )
+}
+
+#[test]
+fn multi_selection_applies_once_per_empty_cell_and_undo_restores_all_marks() {
+    let mut game = start("assisted", &[0, 1, 80]);
+    assert_eq!(mark(&mut game, "note", &[0, 0, 1, 3], 9), "");
+    assert_eq!(
+        (&game.notes[..4], game.history.len()),
+        (&[256, 256, 0, 0][..], 1)
+    );
+    assert_eq!(mark(&mut game, "accent", &[0, 1], 9), "");
+    assert_eq!((game.notes[0], game.accents[0]), (256, 256));
+    assert_eq!(mark(&mut game, "strike", &[0, 1], 9), "");
+    assert_eq!(
+        (game.notes[0], game.accents[0], game.strikes[1]),
+        (0, 0, 256)
+    );
+    assert_eq!(game.apply(Action::Undo), "");
+    assert_eq!(
+        (game.notes[0], game.accents[1], game.strikes[1]),
+        (256, 256, 0)
+    );
+    assert_eq!(mark(&mut game, "erase", &[0, 1], 0), "");
+    assert_eq!((game.notes[0], game.accents[1]), (0, 0));
+    assert_eq!(mark(&mut game, "note", &[1, 81], 9), "invalid");
+    assert_eq!(game.notes[1], 0);
+}
+
+#[test]
+fn a_wrong_strike_is_visible_and_can_be_corrected() {
+    let mut game = start("classic", &[0, 1]);
+    assert_eq!(mark(&mut game, "strike", &[1], 2), "strike-conflict");
+    assert_eq!(game.conflict(), Some((1, "wrong-strike")));
+    assert_eq!(mark(&mut game, "strike", &[1], 2), "");
+    assert_eq!((game.strikes[1], game.notes[1]), (0, 2));
+    assert_eq!(game.conflict(), None);
+    assert_eq!(set(&mut game, 0, 2), "conflict");
+    assert_eq!(game.conflict(), Some((0, "wrong-entry")));
+}
+
+#[test]
+fn placement_prunes_only_peer_marks_and_undo_restores_them() {
+    let mut game = start("assisted", &[0, 1, 9, 10, 80]);
+    mark(&mut game, "accent", &[0, 1, 9, 10, 80], 1);
+    mark(&mut game, "note", &[1], 2);
+    set(&mut game, 0, 1);
+    assert_eq!(
+        (
+            game.notes[0],
+            game.notes[1],
+            game.accents[9],
+            game.notes[10],
+            game.notes[80]
+        ),
+        (0, 2, 0, 0, 1)
+    );
+    assert_eq!(mark(&mut game, "note", &[0], 8), "filled");
+    game.apply(Action::Undo);
+    assert_eq!(
+        (
+            game.notes[0],
+            game.notes[1],
+            game.accents[9],
+            game.notes[10]
+        ),
+        (1, 3, 1, 1)
+    );
+}
+
+#[test]
+fn start_notes_derive_candidates_without_erasing_player_exclusions() {
+    let mut game = start("assisted", &[0, 1, 9, 10, 80]);
+    mark(&mut game, "strike", &[1], 9);
+    mark(&mut game, "accent", &[0], 1);
+    assert_eq!(game.apply(Action::Autonote), "");
+    assert_eq!(
+        (
+            game.notes[0],
+            game.accents[0],
+            game.notes[1],
+            game.notes[2],
+            game.notes[80]
+        ),
+        (1, 1, 2, 0, 128)
+    );
+    assert_eq!(game.strikes[1], 256);
+    game.apply(Action::Undo);
+    assert_eq!(game.notes[1], 0);
+}
+
+#[test]
+fn auto_completion_is_local_reversible_and_disabled_for_classic_daily() {
+    for (mode, daily, expected) in [
+        ("assisted", true, puzzle(&[80])),
+        ("classic", true, puzzle(&[1, 80])),
+        ("classic", false, puzzle(&[80])),
+    ] {
+        let mut game = start(mode, &[0, 1, 80]);
+        game.daily = daily;
+        game.apply(Action::Autonote);
+        play(
+            &mut game,
+            json!({"type":"set","cells":[0],"digit":1,"auto":true}),
+        );
+        assert_eq!(game.grid, expected, "{mode} daily={daily}");
+        game.apply(Action::Undo);
+        assert_eq!(game.grid, game.puzzle);
+        assert_eq!(game.notes[1], 2);
+    }
+}
+
+#[test]
+fn auto_completion_leaves_missing_and_incorrect_notes_alone() {
+    let mut game = start("assisted", &[0, 1, 2, 9]);
+    mark(&mut game, "note", &[9], 4);
+    mark(&mut game, "note", &[1], 4);
+    play(
+        &mut game,
+        json!({"type":"set","cells":[0],"digit":1,"auto":true}),
+    );
+    assert_eq!(game.grid, puzzle(&[1, 2]));
+}

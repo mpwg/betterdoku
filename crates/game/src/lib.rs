@@ -2,6 +2,9 @@
 
 //! Deterministic Sudoku rules shared by native and WebAssembly clients.
 
+mod board;
+
+use board::Mark;
 use serde::{Deserialize, Serialize};
 
 const N: usize = 81;
@@ -20,6 +23,19 @@ pub enum Action {
         cells: Vec<usize>,
     },
     Undo,
+    Autonote,
+    Note {
+        cells: Vec<usize>,
+        digit: u8,
+    },
+    Accent {
+        cells: Vec<usize>,
+        digit: u8,
+    },
+    Strike {
+        cells: Vec<usize>,
+        digit: u8,
+    },
 }
 
 /// Previous values of one changed cell.
@@ -27,6 +43,9 @@ pub enum Action {
 pub struct Previous {
     cell: usize,
     digit: u8,
+    notes: u16,
+    accents: u16,
+    strikes: u16,
 }
 
 /// One round, including all reversible edits and elapsed playing time.
@@ -40,15 +59,10 @@ pub struct Game {
     pub techniques: Vec<u8>,
     pub grid: String,
     pub status: String,
+    pub notes: Vec<u16>,
+    pub accents: Vec<u16>,
+    pub strikes: Vec<u16>,
     pub history: Vec<Vec<Previous>>,
-}
-
-fn block(cell: usize) -> usize {
-    cell / 27 * 3 + cell % 9 / 3
-}
-
-fn peers(a: usize, b: usize) -> bool {
-    a != b && (a / 9 == b / 9 || a % 9 == b % 9 || block(a) == block(b))
 }
 
 impl Game {
@@ -71,6 +85,9 @@ impl Game {
             techniques,
             status: "playing".into(),
             history: vec![],
+            notes: vec![0; N],
+            accents: vec![0; N],
+            strikes: vec![0; N],
         }
     }
 
@@ -81,40 +98,12 @@ impl Game {
         }
         let mut previous: Vec<_> = (0..N).map(|cell| self.snapshot(cell)).collect();
         let event = match action {
-            Action::Set { cells, digit, .. } => {
-                let [cell] = cells[..] else {
-                    return "invalid".into();
-                };
-                if cell >= N || !(1..=9).contains(&digit) {
-                    return "invalid".into();
-                }
-                if self.puzzle.as_bytes()[cell] != b'0' {
-                    return "given".into();
-                }
-                self.write_digit(cell, digit);
-                if (0..N).any(|p| peers(cell, p) && self.digit(p) == digit) {
-                    "conflict"
-                } else {
-                    ""
-                }
-            }
-            Action::Erase { cells } => {
-                if cells.is_empty() || cells.iter().any(|&cell| cell >= N) {
-                    return "invalid".into();
-                }
-                if cells
-                    .iter()
-                    .all(|&cell| self.puzzle.as_bytes()[cell] != b'0')
-                {
-                    return "given".into();
-                }
-                for cell in cells {
-                    if self.puzzle.as_bytes()[cell] == b'0' {
-                        self.write_digit(cell, 0);
-                    }
-                }
-                ""
-            }
+            Action::Set { cells, digit, auto } => self.place(cells, digit, auto),
+            Action::Erase { cells } => self.erase(cells),
+            Action::Note { cells, digit } => self.mark(cells, digit, Mark::Note),
+            Action::Accent { cells, digit } => self.mark(cells, digit, Mark::Accent),
+            Action::Strike { cells, digit } => self.mark(cells, digit, Mark::Strike),
+            Action::Autonote => self.autonote(),
             Action::Undo => {
                 return if self.undo() {
                     String::new()
@@ -137,6 +126,9 @@ impl Game {
         Previous {
             cell,
             digit: self.digit(cell),
+            notes: self.notes[cell],
+            accents: self.accents[cell],
+            strikes: self.strikes[cell],
         }
     }
 
@@ -146,6 +138,9 @@ impl Game {
         };
         for p in changes {
             self.write_digit(p.cell, p.digit);
+            self.notes[p.cell] = p.notes;
+            self.accents[p.cell] = p.accents;
+            self.strikes[p.cell] = p.strikes;
         }
         true
     }
