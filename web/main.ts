@@ -568,9 +568,15 @@ async function start() {
       prefs.layout === "row" ||
       (prefs.layout === "auto" &&
         !horizontal &&
-        innerHeight < Math.min(innerWidth, 520) + 440);
+        (parseFloat(getComputedStyle(document.body).minHeight) || innerHeight) <
+          Math.min(innerWidth, 520) + 440);
     document.body.dataset.layout = row ? "row" : "block";
     document.body.classList.toggle("wide", horizontal);
+    put(
+      ".paneltop",
+      button("menu", icon("plus", 19) + t("fresh"), "new") +
+        bare("layout", "layout", row ? "grid" : "row"),
+    );
   }
   function render() {
     document.documentElement.lang = prefs.lang;
@@ -580,15 +586,6 @@ async function start() {
       ui.header(playing() ? (g().daily ? "daily" : "menu") : "train"),
     );
     metadata();
-    put(
-      ".paneltop",
-      button("menu", icon("plus", 19) + t("fresh"), "new") +
-        bare(
-          "layout",
-          "layout",
-          document.body.dataset.layout === "row" ? "grid" : "row",
-        ),
-    );
     put(
       "#tools",
       tools

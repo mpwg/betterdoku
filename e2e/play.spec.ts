@@ -274,3 +274,15 @@ test("two taps and a drag keep undo grouped", async ({ page }) => {
   await action(page, "undo");
   await expect(page.locator("#board .pencil")).toHaveCount(0);
 });
+
+test("automatic layout updates the keypad switch icon on rotation", async ({
+  page,
+}) => {
+  const symbol = page.locator('[data-action="layout"] path');
+  await page.setViewportSize({ width: 375, height: 720 });
+  await expect(page.locator("body")).toHaveAttribute("data-layout", "row");
+  const first = await symbol.getAttribute("d");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator("body")).toHaveAttribute("data-layout", "block");
+  await expect(symbol).not.toHaveAttribute("d", first!, { timeout: 800 });
+});
