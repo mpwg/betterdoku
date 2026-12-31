@@ -1,0 +1,25 @@
+{
+  "name": "BetterDoku",
+  "short_name": "BetterDoku",
+  "id": "/betterdoku/",
+  "start_url": "/betterdoku/",
+  "scope": "/betterdoku/",
+  "display": "standalone",
+  "background_color": "#f5f5ee",
+  "theme_color": "#006a62",
+  "categories": ["games", "education"],
+  "games": {
+    "de": "Löse Sudokus in fünf Stufen und übe neue Techniken Schritt für Schritt.",
+    "en": "Solve Sudokus at five difficulty levels and learn new techniques one step at a time."
+  },
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "./icons/maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
