@@ -219,3 +219,216 @@ fn auto_completion_leaves_missing_and_incorrect_notes_alone() {
     );
     assert_eq!(game.grid, puzzle(&[1, 2]));
 }
+
+#[test]
+fn points_use_completed_intervals_at_the_time_of_entry() {
+    for (daily, seconds, points) in [
+        (false, 5, 1000),
+        (false, 6, 999),
+        (false, 7, 999),
+        (false, 30, 995),
+        (true, 4, 1000),
+        (true, 5, 999),
+        (true, 6, 999),
+        (true, 30, 994),
+        (true, 4_999, 1),
+        (true, 5_000, 0),
+        (false, u32::MAX, 0),
+    ] {
+        let mut game = start("classic", &[0, 1]);
+        game.daily = daily;
+        assert_eq!(
+            play(&mut game, json!({"type":"tick","seconds":seconds})),
+            ""
+        );
+        set(&mut game, 0, 1);
+        game.apply(Action::Tick { seconds: 30 });
+        assert_eq!(game.points[0], points, "daily={daily} seconds={seconds}");
+        assert_eq!(game.score, i32::from(points));
+    }
+}
+
+#[test]
+fn undo_restores_original_entry_value_without_rewinding_time() {
+    let mut game = start("classic", &[0, 1]);
+    set(&mut game, 0, 1);
+    game.apply(Action::Tick { seconds: 30 });
+    play(&mut game, json!({"type":"erase","cells":[0]}));
+    assert_eq!(game.score, 0);
+    game.apply(Action::Undo);
+    assert_eq!(game.score, 1000);
+    game.apply(Action::Undo);
+    assert_eq!(game.seconds, 30);
+    set(&mut game, 0, 1);
+    assert_eq!(game.score, 995);
+}
+
+#[test]
+fn repeated_hint_views_and_undo_do_not_charge_twice_or_refund() {
+    let mut game = start("arcade", &[0, 1]);
+    assert_eq!(play(&mut game, json!({"type":"hint","tech":0})), "");
+    assert_eq!((game.hearts, game.score, game.hints), (11, -1000, 1));
+    set(&mut game, 0, 1);
+    game.apply(Action::Hint { tech: 0 });
+    assert_eq!((game.hearts, game.score, game.hints), (10, -1000, 2));
+    game.apply(Action::Undo);
+    let mut resumed: Game = serde_json::from_value(serde_json::to_value(game).unwrap()).unwrap();
+    resumed.apply(Action::Hint { tech: 0 });
+    assert_eq!(
+        (resumed.hearts, resumed.score, resumed.hints),
+        (10, -2000, 2)
+    );
+    assert_eq!(resumed.used, [0]);
+}
+
+#[test]
+fn arcade_pays_for_errors_without_placing_them_and_can_finish_at_zero() {
+    let mut game = start("arcade", &[0, 1]);
+    set(&mut game, 0, 1);
+    for expected in [8, 4, 0, 0] {
+        assert_eq!(set(&mut game, 1, 1), "mistake");
+        assert_eq!(game.hearts, expected);
+        assert_eq!(game.grid, puzzle(&[1]));
+        assert_eq!(game.status, "playing");
+    }
+    game.apply(Action::Undo);
+    assert_eq!((game.grid.as_str(), game.hearts), (game.puzzle.as_str(), 0));
+    set(&mut game, 0, 1);
+    set(&mut game, 1, 2);
+    assert_eq!((game.status.as_str(), game.score), ("won", 2000));
+}
+
+#[test]
+fn only_whole_hearts_increase_a_finished_arcade_score() {
+    for (daily, hint, finished) in [(false, -1000, 11000), (true, -10000, 12000)] {
+        let mut game = start("arcade", &[0, 1]);
+        game.daily = daily;
+        game.apply(Action::Hint { tech: 0 });
+        assert_eq!(game.score, hint);
+        set(&mut game, 0, 1);
+        assert_eq!(game.score, hint + 1000);
+        set(&mut game, 1, 2);
+        assert_eq!((game.hearts, game.score), (11, finished));
+    }
+}
+
+#[test]
+fn earned_techniques_are_distinct_and_exclude_shown_hints() {
+    let mut game = start("classic", &[0, 1]);
+    game.techniques = vec![0, 1, 2, 2, 30];
+    assert!(game.earned().is_empty());
+    assert_eq!(game.apply(Action::Hint { tech: 31 }), "invalid");
+    game.apply(Action::Hint { tech: 1 });
+    set(&mut game, 0, 1);
+    game.apply(Action::Undo);
+    set(&mut game, 0, 1);
+    set(&mut game, 1, 2);
+    assert_eq!(game.earned(), [0, 2, 30]);
+    assert_eq!(game.earned(), [0, 2, 30]);
+}
+
+#[test]
+fn recovery_locates_the_last_solvable_board_and_revokes_learning() {
+    for wrong in ["set", "strike"] {
+        let mut game = start("assisted", &[0, 1, 2]);
+        assert_eq!(game.apply(Action::Recover), "no-conflict");
+        set(&mut game, 0, 1);
+        if wrong == "set" {
+            set(&mut game, 1, 3);
+        } else {
+            mark(&mut game, "strike", &[1], 2);
+        }
+        mark(&mut game, "accent", &[2], 4);
+        let reason = if wrong == "set" {
+            "wrong-entry"
+        } else {
+            "wrong-strike"
+        };
+        assert_eq!(game.apply(Action::Hint { tech: 1 }), reason);
+        assert_eq!(game.apply(Action::Recover), "");
+        assert_eq!(game.grid, puzzle(&[1, 2]));
+        assert_eq!(game.conflict(), None);
+        assert_eq!(
+            (game.notes[2], game.hints, game.score, game.recovered),
+            (0, 0, -4000, 1)
+        );
+        assert_eq!(game.history.len(), 1);
+        set(&mut game, 1, 2);
+        set(&mut game, 2, 3);
+        assert_eq!(game.status, "won");
+        assert!(game.earned().is_empty());
+    }
+}
+
+#[test]
+fn recovery_does_not_destroy_the_current_board_if_no_solution_is_in_history() {
+    let mut game = start("classic", &[0, 1]);
+    set(&mut game, 0, 2);
+    game.history.clear();
+    mark(&mut game, "note", &[1], 3);
+    let previous = serde_json::to_value(&game).unwrap();
+    assert_eq!(game.apply(Action::Recover), "no-history");
+    assert_eq!(serde_json::to_value(&game).unwrap(), previous);
+}
+
+#[test]
+fn eternal_stops_immediately_when_the_last_quarter_is_spent() {
+    for final_hint in [true, false] {
+        let mut game = start("eternal", &[0, 1]);
+        assert_eq!(game.apply(Action::Recover), "recovery-disabled");
+        set(&mut game, 0, 2);
+        set(&mut game, 0, 2);
+        if final_hint {
+            for tech in 0..4 {
+                game.apply(Action::Hint { tech });
+            }
+        } else {
+            set(&mut game, 0, 2);
+        }
+        assert_eq!((game.status.as_str(), game.hearts), ("lost", 0));
+        assert_eq!(set(&mut game, 0, 1), "finished");
+        assert_eq!(game.apply(Action::Undo), "finished");
+    }
+}
+
+#[test]
+fn only_a_won_eternal_round_advances_and_carries_hearts_and_score_once() {
+    let next =
+        json!({"type":"next","puzzle":puzzle(&[1]),"solution":SOLUTION,"level":0,"techniques":[0]});
+    let mut game = start("eternal", &[0]);
+    assert_eq!(play(&mut game, next.clone()), "next-disabled");
+    set(&mut game, 0, 2);
+    set(&mut game, 0, 1);
+    assert_eq!(
+        (game.status.as_str(), game.hearts, game.score, game.round),
+        ("won", 9, 1000, 1)
+    );
+    assert_eq!(play(&mut game, next.clone()), "");
+    assert_eq!(
+        (game.hearts, game.score, game.run_score, game.round),
+        (9, 0, 1000, 2)
+    );
+    assert_eq!(play(&mut game, next), "next-disabled");
+    assert!(game.history.is_empty());
+    set(&mut game, 1, 2);
+    assert_eq!(
+        (game.status.as_str(), game.hearts, game.round),
+        ("won", 10, 2)
+    );
+}
+
+#[test]
+fn same_level_can_have_different_factors_while_duplicate_techniques_add_no_weight() {
+    for (techniques, points, penalty) in
+        [(vec![0, 1], 1500, -667), (vec![0, 1, 2, 3, 3], 1600, -625)]
+    {
+        let mut game = start("classic", &[0, 1]);
+        game.level = 2;
+        game.techniques = techniques;
+        game.apply(Action::Hint { tech: 0 });
+        assert_eq!(game.score, penalty);
+        set(&mut game, 0, 1);
+        set(&mut game, 1, 2);
+        assert_eq!(game.score, points);
+    }
+}

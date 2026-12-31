@@ -67,6 +67,10 @@ impl Game {
         if self.digit(cell) == digit {
             return "";
         }
+        if self.heart_mode() && digit != self.answer(cell) {
+            self.charge(4);
+            return "mistake";
+        }
         self.enter(cell, digit);
         if self.candidates(cell) & bit(digit) == 0 {
             return "conflict";
@@ -78,8 +82,11 @@ impl Game {
     }
 
     fn enter(&mut self, cell: usize, digit: u8) {
-        self.clear(cell);
         self.write_digit(cell, digit);
+        self.notes[cell] = 0;
+        self.accents[cell] = 0;
+        self.strikes[cell] = 0;
+        self.points[cell] = self.entry_value();
         for peer in 0..N {
             if peers(cell, peer) {
                 self.notes[peer] &= !bit(digit);
@@ -158,6 +165,7 @@ impl Game {
 
     fn clear(&mut self, cell: usize) {
         self.write_digit(cell, 0);
+        self.points[cell] = 0;
         self.notes[cell] = 0;
         self.accents[cell] = 0;
         self.strikes[cell] = 0;
