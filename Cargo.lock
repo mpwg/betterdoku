@@ -6,8 +6,11 @@ version = 4
 name = "betterdoku-wasm"
 version = "0.1.0"
 dependencies = [
+ "game",
+ "generator",
  "serde",
  "serde_json",
+ "solver",
 ]
 
 [[package]]

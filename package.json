@@ -11,7 +11,7 @@
     "dev": "bun run build && bun run serve",
     "puzzles": "cargo run --locked --release -p generator --bin pack -- web/puzzles.json",
     "typecheck": "tsc --noEmit",
-    "test": "cargo test --locked --workspace && bun test ./test ./scripts",
+    "test": "cargo build --locked --release --target wasm32-unknown-unknown -p betterdoku-wasm && cargo test --locked --workspace && bun test ./test ./scripts",
     "e2e": "playwright test",
     "spdx": "bun scripts/check-spdx.ts",
     "lint": "cargo fmt --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo clippy --locked --workspace --lib --target wasm32-unknown-unknown -- -D warnings",
