@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+use solver::{Step, candidates, exercise, find_step, next_step, next_step_with_givens};
+
+#[test]
+fn prioritizes_naked_single_over_hidden_single() {
+    let grid = [0; 81];
+    let mut masks = candidates(&grid);
+    for m in &mut masks[1..9] {
+        *m &= !1;
+    }
+    assert!(next_step(&grid, &masks, 0).is_none());
+    assert_eq!(
+        next_step(&grid, &masks, 1),
+        Some(Step {
+            tech: 1,
+            cells: vec![0],
+            place: Some((0, 1)),
+            remove: vec![]
+        })
+    );
+    masks[80] = 256;
+    assert_eq!(
+        next_step_with_givens(&grid, &grid, &masks, 4),
+        Some(Step {
+            tech: 0,
+            cells: vec![80],
+            place: Some((80, 9)),
+            remove: vec![]
+        })
+    );
+    assert!(find_step(&grid, &masks, 255).is_none());
+}
+
+#[test]
+fn exercises_offer_the_requested_single() {
+    for tech in 0..=1 {
+        let (_, grid, masks) = exercise(tech);
+        assert!(find_step(&grid, &masks, tech).is_some());
+    }
+}
+
+#[test]
+fn malformed_masks_or_givens_suppress_hints() {
+    let grid = [0; 81];
+    let mut masks = candidates(&grid);
+    masks[0] = 1;
+    let mut givens = grid;
+    givens[80] = 2;
+    assert!(next_step_with_givens(&givens, &grid, &masks, 4).is_none());
+    for invalid in [0, 512, 1023] {
+        masks[1] = invalid;
+        assert!(next_step(&grid, &masks, 4).is_none());
+    }
+}
