@@ -57,6 +57,21 @@ export type Profile = ReturnType<typeof initial>;
 export function dayNumber(d = new Date()) {
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
 }
+// Every cycle uses a different bijection. A valid deduction path remains
+// valid under a global relabeling, including uniqueness-based deductions.
+function relabel(source: Puzzle, cycle: number): Puzzle {
+  const remaining = Array.from("123456789");
+  const map = ["0"];
+  let rank = ((cycle % 362880) + 362880) % 362880;
+  for (let n = 9; n > 0; n--) {
+    map.push(remaining.splice(rank % n, 1)[0]);
+    rank = Math.floor(rank / n);
+  }
+  return {
+    ...source,
+    puzzle: Array.from(source.puzzle, (d) => map[Number(d)]).join(""),
+  };
+}
 export function calendar(profile: Profile, day: number, pack: Puzzle[]) {
   if (profile.calendar[day]) return profile.calendar[day];
   const slots: Record<string, Puzzle> = {};
@@ -64,8 +79,9 @@ export function calendar(profile: Profile, day: number, pack: Puzzle[]) {
     const group = pack.filter((p) => p.level === level);
     if (group.length < 3) throw Error("Missing daily puzzles");
     dailyModes.forEach((mode, n) => {
-      slots[mode + level] =
-        group[(((day * 3 + n) % group.length) + group.length) % group.length];
+      const index = day * 3 + n;
+      const cycle = Math.floor(index / group.length);
+      slots[mode + level] = relabel(group[index - cycle * group.length], cycle);
     });
   }
   profile.calendar[day] = slots;
@@ -126,6 +142,46 @@ export function finish(p: Profile, g: Game, earned: number[]) {
     if (!days.includes(s.day)) days.push(s.day);
   }
 }
+const count = (n: number) => Number.isSafeInteger(n) && n >= 0;
+const isPuzzle = (p: Puzzle) =>
+  /^[0-9]{81}$/.test(p.puzzle) &&
+  count(p.level) &&
+  p.level <= 4 &&
+  Array.isArray(p.techniques) &&
+  p.techniques.every((t) => count(t) && t <= 30);
+function isStats(s: Stats) {
+  return (
+    count(s.starts) &&
+    count(s.clean) &&
+    count(s.wins) &&
+    s.clean <= s.wins &&
+    s.wins <= s.starts &&
+    count(s.streak) &&
+    count(s.longest) &&
+    s.streak <= s.longest &&
+    s.longest <= s.wins &&
+    (s.best === null || count(s.best)) &&
+    (s.top === null || Number.isSafeInteger(s.top))
+  );
+}
+function isSession(
+  id: string,
+  s: Session,
+  p: Profile,
+  valid: (g: Game) => boolean,
+) {
+  const g = s.game;
+  return (
+    valid(g) &&
+    !!p.stats[g.mode + g.level] &&
+    s.credited === (g.status === "playing" ? g.round - 1 : g.round) &&
+    (g.daily
+      ? Number.isSafeInteger(s.day) &&
+        dailyModes.some((m) => m === g.mode) &&
+        id === dailyKey(g.mode, g.level, s.day!)
+      : s.day === undefined && /^[0-9a-f-]{36}$/.test(id))
+  );
+}
 export function restore(raw: unknown, valid: (g: Game) => boolean): Profile {
   const p = structuredClone(raw) as Profile;
   if (p.schema === 0) {
@@ -134,20 +190,42 @@ export function restore(raw: unknown, valid: (g: Game) => boolean): Profile {
   }
   if (
     p.schema !== 1 ||
-    !Number.isInteger(p.revision) ||
+    !count(p.revision) ||
+    !count(p.arcade) ||
+    !Number.isFinite(p.settings.volume) ||
+    p.settings.volume < 0 ||
+    p.settings.volume > 1 ||
+    !Object.entries(initial().settings).every(
+      ([k, v]) =>
+        typeof p.settings[k as keyof Profile["settings"]] === typeof v,
+    ) ||
     !["de", "en"].includes(p.settings.lang) ||
     !["row", "block", "auto"].includes(p.settings.layout) ||
     !Array.isArray(p.learned) ||
     p.learned.length !== 31 ||
-    !p.learned.every(Number.isInteger) ||
-    !p.sessions[p.active] ||
-    !Object.values(p.sessions).every(
-      (s) => valid(s.game) && p.stats[s.game.mode + s.game.level],
+    !p.learned.every(count) ||
+    !Object.hasOwn(p.sessions, p.active) ||
+    !Object.values(p.stats).every(isStats) ||
+    !Object.entries(p.sessions).every(([id, s]) =>
+      isSession(id, s, p, valid),
     ) ||
     !Array.isArray(p.stock) ||
+    !p.stock.every(isPuzzle) ||
     !Array.isArray(p.recent) ||
     !p.calendar ||
-    dailyModes.some((m) => !Array.isArray(p.days[m]))
+    !Object.values(p.calendar).every(
+      (slots) =>
+        Object.keys(slots).length === 15 &&
+        dailyModes.every((mode) =>
+          [0, 1, 2, 3, 4].every(
+            (n) => isPuzzle(slots[mode + n]) && slots[mode + n].level === n,
+          ),
+        ),
+    ) ||
+    dailyModes.some(
+      (m) =>
+        !Array.isArray(p.days[m]) || !p.days[m].every(Number.isSafeInteger),
+    )
   )
     throw Error("corrupt");
   return p;

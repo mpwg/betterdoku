@@ -107,3 +107,33 @@ test("atomic local snapshots reject a stale writer and preserve undo and complet
   expect(restore(old, core.valid)?.schema).toBe(1);
   expect(old.schema).toBe(0);
 });
+
+test("restoring malformed counters, settings and session IDs never commits over the original", () => {
+  const p = initial();
+  begin(p, game, 42);
+  const mutations = [
+    (s: typeof p) => (s.settings.volume = 20),
+    (s: typeof p) => (s.learned[0] = -1),
+    (s: typeof p) => (s.sessions[s.active].credited = 12),
+    (s: typeof p) => (s.sessions['wrong"'] = s.sessions[s.active]),
+    (s: typeof p) => (s.stats.arcade0.clean = 7),
+    (s: typeof p) =>
+      (s.stock = [{ puzzle: "bad", level: 5, techniques: [31] }]),
+  ];
+  for (const change of mutations) {
+    const draft = structuredClone(p);
+    change(draft);
+    expect(() => restore(draft, core.valid)).toThrow();
+  }
+  expect(restore(p, core.valid)).toEqual(p);
+});
+test("avoid repeating daily grids after a full pass through the pack", () => {
+  const p = initial();
+  const first = Object.values(calendar(p, 19000, pack)).map((p) => p.puzzle);
+  const second = Object.values(calendar(p, 19064, pack)).map((p) => p.puzzle);
+  expect(first.every((s) => !second.includes(s))).toBe(true);
+  for (const puzzle of Object.values(calendar(p, 19064, pack))) {
+    const result = core.open(puzzle, "classic", true);
+    expect("error" in result).toBe(false);
+  }
+});
